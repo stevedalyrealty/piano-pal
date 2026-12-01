@@ -510,6 +510,23 @@ repeatVerses('silent', 3);
   s.chords = 'C:4 C:4 C:4 F:4 F:4 G:4 G7:4 C:4 C:4 C:4 C:4 F:4 F:4 G7:4 G7:4 C:4 ' + s.chords;
 }
 
+// Jingle Bells (Rock): the same tune and words, swung, over a 1950s rock-and-roll band with a boogie bass.
+// Notes on the "and" of a beat move later (2/3 of the way through the beat) so they swing with the band.
+function swingSeq(str) {
+  const toks = str.trim().split(/\s+/).map(t => { const [n, d] = t.split(':'); return [n, d ? parseFloat(d) : 1]; });
+  let beat = 0; const starts = toks.map(t => { const s = beat; beat += t[1]; return s; });
+  toks.forEach((t, i) => {
+    if (i > 0 && Math.abs(starts[i] % 1 - 0.5) < 1e-6 && t[1] > 1 / 6) { toks[i - 1][1] += 1 / 6; t[1] -= 1 / 6; }
+  });
+  return toks.map(([n, d]) => `${n}:${+d.toFixed(6)}`).join(' ');
+}
+{
+  const j = songById('jingle');
+  BUILTIN_SONGS.splice(BUILTIN_SONGS.indexOf(j) + 1, 0, {
+    id:'jinglerock', cat:'christmas', title:'Jingle Bells (Rock)', bpm:132, meter:4, style:'rock',
+    melody: swingSeq('R:8 ' + j.melody), chords: 'C:4 G7:4 ' + j.chords });
+}
+
 // We Wish You a Merry Christmas: four verses, each followed by the "Good tidings" refrain.
 {
   const verse = 'C5 C5:0.5 D5:0.5 C5:0.5 B4:0.5 A4 A4 A4 D5 D5:0.5 E5:0.5 D5:0.5 C5:0.5 B4 G4 G4 ' +
@@ -592,6 +609,7 @@ const BUILTIN_LYRICS = {
     'Si- _ lent night, ho- _ ly night, / Son of God, love’s pure light. / Ra-diant beams _ from thy ho-ly face, / ' +
     'with the dawn _ of re-deem-ing grace, / Je-sus, Lord, at thy birth, / Je-sus, Lord, at thy _ birth. _',
 };
+BUILTIN_LYRICS.jinglerock = BUILTIN_LYRICS.jingle;
 BUILTIN_SONGS.forEach(s => { s.lyrics = BUILTIN_LYRICS[s.id] || ''; });
 
 // ---------- Family songs (made in the editor, saved in this browser) ----------
@@ -814,7 +832,8 @@ const flashes = new Map(); // midi -> {color, until}
 const bursts = [];
 
 function buildBand(chords, meter, length, style) {
-  const disco = style === 'disco';
+  const disco = style === 'disco', rock = style === 'rock';
+  const off = rock ? 2 / 3 : 0.5; // where the "and" of each beat falls (swung in rock)
   const ev = [];
   const chordAt = b => chords.find(c => b >= c.beat && b < c.beat + c.dur);
   for (let b = -countIn; b < 0; b++) ev.push({ beat: b, kind: 'click' });
@@ -828,6 +847,11 @@ function buildBand(chords, meter, length, style) {
       // disco bass: root and octave bouncing in eighths, with a walk-up in the last bar of each 4-bar phrase
       const low = 33 + (((root - 9) % 12) + 12) % 12, patt = bar % 4 === 3 ? [0, 12, 0, 12, 3, 5, 7, 10] : [0, 12, 0, 12, 0, 12, 7, 10];
       ev.push({ beat: b, kind: 'bass', midi: low + patt[pos * 2], dur: 0.45 }, { beat: b + 0.5, kind: 'bass', midi: low + patt[pos * 2 + 1], dur: 0.45 });
+    } else if (rock) {
+      // boogie-woogie bass in swung eighths: root, 3rd, 5th, 6th, flat 7th, 6th, 5th, 3rd
+      const third = pcs.includes((root + 3) % 12) ? 3 : 4, low = 28 + (((root - 4) % 12) + 12) % 12;
+      const patt = [0, third, 7, 9, 10, 9, 7, third], i = (pos * 2) % 8;
+      ev.push({ beat: b, kind: 'bass', midi: low + patt[i], dur: 0.6 }, { beat: b + off, kind: 'bass', midi: low + patt[i + 1], dur: 0.3 });
     } else {
       if (pos === 0 || (meter === 4 && pos === 2)) ev.push({ beat: b, kind: 'bass', layer: 'bassSimple', midi: 36 + root + (pos === 2 ? 7 : 0), dur: meter === 3 ? 3 : 2 });
       ev.push({ beat: b, kind: 'bass', layer: 'walk', midi: 36 + root + walk[pos], dur: 0.9 });
@@ -838,6 +862,11 @@ function buildBand(chords, meter, length, style) {
       if (pos % 2 === 1) ev.push({ beat: b, kind: 'snare' });
       if (pos === 0 && bar % 12 === 0) ev.push({ beat: b, kind: 'gong' });
     }
+    else if (rock) { // kick on 1 and 3 with a push on the "and" of 4, snare on 2 and 4, swung hi-hat
+      if (pos % 2 === 0) ev.push({ beat: b, kind: 'kick' }); else ev.push({ beat: b, kind: 'snare' });
+      if (pos === 3) ev.push({ beat: b + off, kind: 'kick', vol: 0.6 });
+      ev.push({ beat: b, kind: 'hat' }, { beat: b + off, kind: 'hat', vol: 0.6 });
+    }
     else if (meter === 3) { if (pos === 0) ev.push({ beat: b, kind: 'kick' }); else ev.push({ beat: b, kind: 'hat' }); }
     else { ev.push({ beat: b, kind: pos % 2 === 0 ? 'kick' : 'snare' }); ev.push({ beat: b + 0.5, kind: 'hat' }); }
     ev.push({ beat: b, kind: 'hat', layer: 'hat8' });
@@ -845,12 +874,15 @@ function buildBand(chords, meter, length, style) {
     // arpeggio in the octave below middle C
     const tones = pcs.map(pc => 48 + pc).sort((x, y) => x - y);
     const pattern = [tones[0], tones[1], tones[2], tones[1]];
-    ev.push({ beat: b, kind: 'arp', layer: 'arp', midi: pattern[(pos * 2) % 4] });
-    ev.push({ beat: b + 0.5, kind: 'arp', layer: 'arp', midi: pattern[(pos * 2 + 1) % 4] });
-    // chord stabs: backbeat in 2 and 4, "oom-pah-pah" in 3
-    if ((meter !== 3 && pos % 2 === 1) || (meter === 3 && pos > 0)) ev.push({ beat: b + (meter === 4 ? 0.5 : 0), kind: 'stab', layer: 'stab', name: c.name });
+    if (!rock) {
+      ev.push({ beat: b, kind: 'arp', layer: 'arp', midi: pattern[(pos * 2) % 4] });
+      ev.push({ beat: b + 0.5, kind: 'arp', layer: 'arp', midi: pattern[(pos * 2 + 1) % 4] });
+    }
+    // chord stabs: rock piano hits every swung "and"; otherwise backbeat in 2 and 4, "oom-pah-pah" in 3
+    if (rock) ev.push({ beat: b + off, kind: 'stab', layer: 'stab', name: c.name });
+    else if ((meter !== 3 && pos % 2 === 1) || (meter === 3 && pos > 0)) ev.push({ beat: b + (meter === 4 ? 0.5 : 0), kind: 'stab', layer: 'stab', name: c.name });
     // sleigh bells on every eighth (Christmas only)
-    ev.push({ beat: b, kind: 'bells', layer: 'bells' }); ev.push({ beat: b + 0.5, kind: 'bells', layer: 'bells' });
+    ev.push({ beat: b, kind: 'bells', layer: 'bells' }); ev.push({ beat: b + off, kind: 'bells', layer: 'bells' });
     // crash at the top of each 4-bar phrase, tom fill at the end of it
     if (pos === 0 && bar % 4 === 0 && b > 0) ev.push({ beat: b, kind: 'crash', layer: 'crash' });
     if (pos === meter - 1 && bar % 4 === 3 && b + 1 < length) for (const o of [0, 0.25, 0.5, 0.75]) ev.push({ beat: b + o, kind: 'tom', layer: 'fill' });
@@ -980,7 +1012,7 @@ const bps = () => song.bpm * (settings.tempo / 100) / 60;
 function fire(ev) {
   // When the player's left hand is in, it is the bass: the band drops its own bass and chords and keeps the drums.
   if (settings.hands !== 'right' && ['pad', 'bass', 'arp', 'stab'].includes(ev.kind)) return;
-  const vol = layerVol(ev.layer); if (vol <= 0) return;
+  const vol = layerVol(ev.layer) * (ev.vol || 1); if (vol <= 0) return;
   const sec = (ev.dur || 1) / bps();
   switch (ev.kind) {
     case 'click': drum('click'); break;

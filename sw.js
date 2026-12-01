@@ -1,6 +1,6 @@
 // Piano Pal offline support. The app is one page plus a few files, so they are all kept on the device.
 // Change VERSION whenever the app changes, so devices pick up the new copy.
-const VERSION = 'piano-pal-v2';
+const VERSION = 'piano-pal-v3';
 const APP_FILES = [
   './',
   './index.html',
