@@ -1,16 +1,15 @@
 # Putting Piano Pal on your phones and tablets
 
-Piano Pal is a web app. Put this folder online once, then install it from the link on each device.
-Phones and tablets only allow the microphone on a secure (https) website, so this step is needed for listening to work there.
+Piano Pal is a web app. Open it from its link, then install it on each device.
+Phones and tablets only allow the microphone on a secure (https) website, which the GitHub link is.
 
-## 1. Put it online (free)
+## 1. Open the link
 
-**Netlify Drop** (easiest):
-1. Go to https://app.netlify.com/drop and sign up for a free account. Without an account, a dropped site is deleted after about an hour.
-2. Drag this whole **Piano Pal** folder onto the page.
-3. Netlify gives you a link like `https://something.netlify.app`. In Site settings you can change the name, for example `daly-piano-pal.netlify.app`.
+Piano Pal is online at **https://stevedalyrealty.github.io/piano-pal/**
+It's hosted free on GitHub Pages from https://github.com/stevedalyrealty/piano-pal.
 
-To update the app later, open the site in Netlify, go to **Deploys**, and drag the folder in again.
+To update the app, upload the changed files to that repository (on GitHub: **Add file → Upload files**, then **Commit changes**).
+The site updates by itself about a minute later.
 
 ## 2. Install it on each device
 
