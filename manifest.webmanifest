@@ -1,0 +1,16 @@
+{
+  "name": "Piano Pal",
+  "short_name": "Piano Pal",
+  "description": "Learn piano with falling notes, a backing band and sing-along words, tuned to your own piano.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#13162e",
+  "theme_color": "#13162e",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

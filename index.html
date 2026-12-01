@@ -1,0 +1,1965 @@
+<!doctype html>
+<html lang="en" data-skin="christmas">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Piano Pal</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="theme-color" content="#13162e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Piano Pal">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<style>
+/* Layout: one-screen practice room — top bar, falling-note stage, keyboard, control strip.
+   Skins (data-skin on <html>) only swap color tokens; the canvas reads the same tokens. */
+:root {
+  --bg: #eef1f6;
+  --panel: #ffffff;
+  --stage: #1d2340;
+  --stage-top: #262d52;
+  --stage-line: #343c66;
+  --hitline: #ffffff;
+  --sparkle: #ffffff;
+  --sung: #ffd84d;
+  --fg: #1b2033;
+  --muted: #5c6582;
+  --accent: #5b5bf0;
+  --border: #d5dae6;
+  --font-display: "Fredoka", "Trebuchet MS", system-ui, sans-serif;
+  --font-body: "Atkinson Hyperlegible", system-ui, -apple-system, sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #11142a; --panel: #1a1f3a; --stage: #0b0e1f; --stage-top: #151a35; --stage-line: #262d52;
+    --fg: #eef0fa; --muted: #a2a9c8; --accent: #8c8cff; --border: #2d3459; color-scheme: dark;
+  }
+}
+/* Christmas: evergreen night sky, garland red, ornament gold. */
+:root[data-skin="christmas"] {
+  --bg: #edf3f0; --panel: #ffffff; --stage: #0b2016; --stage-top: #17402c; --stage-line: #1f4a35;
+  --hitline: #c62f3a; --sparkle: #f2c14e; --sung: #f2c14e;
+  --fg: #1a2a21; --muted: #52665a; --accent: #c62f3a; --border: #cfdcd4;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-skin="christmas"] {
+    --bg: #0c1712; --panel: #13241b; --stage: #06120c; --stage-top: #10301f; --stage-line: #173827;
+    --hitline: #e0444f; --sparkle: #f2c14e; --sung: #f2c14e;
+    --fg: #eef5f0; --muted: #9db3a5; --accent: #e0444f; --border: #23402f; color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.45 var(--font-body);
+  display: flex; flex-direction: column;
+  padding: env(safe-area-inset-top, 0px) max(12px, env(safe-area-inset-right, 0px)) env(safe-area-inset-bottom, 0px) max(12px, env(safe-area-inset-left, 0px));
+  overflow: hidden;
+}
+h1, h2, h3 { font-family: var(--font-display); margin: 0; text-wrap: balance; }
+button, select, input { font: inherit; color: inherit; }
+button {
+  border: 1px solid var(--border); background: var(--panel); border-radius: 10px; padding: 8px 14px;
+  cursor: pointer; font-weight: 700;
+}
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+select { border: 1px solid var(--border); background: var(--panel); border-radius: 10px; padding: 8px 10px; }
+
+header { display: flex; align-items: center; gap: 10px; padding-block: 10px; flex-wrap: wrap; }
+header h1 { font-size: 24px; letter-spacing: .3px; }
+header h1 span { color: var(--accent); }
+header h1 em { font-style: normal; font-size: 13px; font-family: var(--font-body); font-weight: 700; color: var(--sparkle); margin-left: 6px; letter-spacing: 1px; text-transform: uppercase; }
+:root:not([data-skin="christmas"]) header h1 em { display: none; }
+.tune-chip {
+  font-size: 13px; padding: 4px 10px; border-radius: 99px; border: 1px solid var(--border);
+  background: var(--panel); color: var(--muted); font-variant-numeric: tabular-nums; cursor: pointer;
+}
+.spacer { flex: 1; }
+
+.controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding-bottom: 10px; }
+.controls label { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+.controls input[type=range] { width: 110px; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.seg button { border: 0; border-radius: 0; padding: 8px 12px; background: var(--panel); font-weight: 700; color: var(--muted); }
+.seg button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+.band-box { display: flex; align-items: center; gap: 8px; border: 1px solid var(--border); border-radius: 10px; padding: 4px 10px; background: var(--panel); }
+.band-box output { font-size: 13px; font-weight: 700; color: var(--fg); min-width: 64px; }
+
+main { flex: 1; min-height: 0; position: relative; border-radius: 16px; overflow: hidden; background: var(--stage); }
+canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+
+.prog { display: inline-block; width: 96px; height: 7px; margin: 0 4px; vertical-align: middle; border-radius: 4px; background: rgba(255,255,255,.2); overflow: hidden; }
+.prog i { display: block; height: 100%; width: 0; border-radius: 4px; background: var(--sung); }
+.hud { position: absolute; inset: 10px 12px auto 12px; display: flex; gap: 10px; align-items: flex-start; pointer-events: none; flex-wrap: wrap; }
+.pill {
+  background: rgba(255,255,255,.1); color: #fff; border-radius: 12px; padding: 6px 12px; font-size: 14px;
+  backdrop-filter: blur(4px); font-variant-numeric: tabular-nums;
+}
+.pill b { font-family: var(--font-display); font-size: 18px; }
+.heard { min-width: 130px; }
+.meter { height: 5px; background: rgba(255,255,255,.2); border-radius: 3px; position: relative; margin-top: 4px; }
+.meter i { position: absolute; top: -2px; width: 4px; height: 9px; border-radius: 2px; background: #fff; left: 50%; transition: left .08s; }
+.level { height: 4px; background: rgba(255,255,255,.15); border-radius: 2px; margin-top: 5px; overflow: hidden; }
+.level i { display: block; height: 100%; width: 0; background: #6fe39b; }
+/* Sing-along words: big and centered on the stage, so people standing around the piano can read them. */
+.lyrics {
+  position: absolute; left: 50%; top: 56px; transform: translateX(-50%); width: min(94%, 1100px); /* just under the lights */
+  padding: 14px 20px; border-radius: 18px; background: rgba(0,0,0,.32); backdrop-filter: blur(2px);
+  text-align: center; color: #fff; pointer-events: none; text-shadow: 0 2px 10px rgba(0,0,0,.7);
+}
+.ly-cur { font-family: var(--font-display); font-weight: 600; font-size: clamp(28px, 5.6vw, 64px); line-height: 1.2; text-wrap: balance; }
+.ly-cur span { opacity: .78; }
+.ly-cur .sung { opacity: 1; color: var(--sung); }
+.ly-cur .now { opacity: 1; text-decoration: underline 4px var(--sung); text-underline-offset: 8px; }
+.ly-next { font-size: clamp(17px, 2.8vw, 30px); opacity: .62; margin-top: 8px; text-wrap: balance; }
+.prompt {
+  position: absolute; left: 50%; top: 52%; transform: translate(-50%,-50%); text-align: center; color: #fff;
+  font-family: var(--font-display); font-size: clamp(22px, 5vw, 38px); pointer-events: none; text-shadow: 0 2px 12px rgba(0,0,0,.4);
+}
+.prompt small { display: block; font-family: var(--font-body); font-size: 15px; opacity: .8; margin-top: 6px; }
+
+.foot { font-size: 12px; color: var(--muted); padding-block: 6px; display: flex; gap: 12px; flex-wrap: wrap; }
+
+dialog {
+  border: 1px solid var(--border); border-radius: 18px; background: var(--panel); color: var(--fg);
+  width: min(540px, calc(100vw - 24px)); max-height: calc(100vh - 40px); padding: 22px;
+}
+dialog::backdrop { background: rgba(10,12,30,.55); }
+dialog h2 { font-size: 22px; margin-bottom: 6px; }
+dialog h2 + p, dialog p { margin: 6px 0 12px; color: var(--muted); }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+.big-num { font-family: var(--font-display); font-size: 30px; font-variant-numeric: tabular-nums; }
+.opt { display: flex; gap: 10px; align-items: flex-start; margin: 10px 0; }
+.opt input { margin-top: 4px; }
+.opt span small { display: block; color: var(--muted); }
+input[type=range] { width: 100%; accent-color: var(--accent); }
+.scale-labels { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
+.calib, .note-box { background: var(--bg); border-radius: 12px; padding: 12px; margin: 10px 0; }
+.note-box { font-size: 13px; color: var(--muted); }
+.note-box b { color: var(--fg); }
+.result-stars { font-size: 44px; letter-spacing: 6px; color: #f2b632; text-align: center; }
+.result-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; margin: 14px 0; }
+.result-grid div { background: var(--bg); border-radius: 12px; padding: 10px 4px; }
+.result-grid b { display: block; font-family: var(--font-display); font-size: 24px; }
+section + section { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
+/* Song editor */
+#editorDlg { width: min(920px, calc(100vw - 16px)); padding: 18px; }
+.ed-grid { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 10px; }
+.ed-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); min-width: 0; }
+.ed-grid input, .ed-grid select, .ed-text { border: 1px solid var(--border); background: var(--panel); border-radius: 10px; padding: 8px 10px; width: 100%; }
+@media (max-width: 640px) { .ed-grid { grid-template-columns: 1fr 1fr; } .ed-grid label:first-child { grid-column: 1 / -1; } }
+.ed-tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 14px 0 8px; }
+.ed-tools .seg button { padding: 7px 10px; font-size: 14px; }
+.ed-tools .seg button small { font-weight: 400; opacity: .8; margin-left: 3px; }
+.ed-kb-wrap { overflow-x: auto; border-radius: 10px; background: #0d0d12; padding: 4px; }
+.ed-kb { position: relative; height: 120px; }
+.ed-kb button { position: absolute; top: 0; padding: 0; border-radius: 0 0 6px 6px; font-weight: 700; font-size: 12px; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 6px; }
+.ed-kb .w { width: 36px; height: 120px; background: #fbfbfd; color: #333; border: 1px solid #c9ccd8; }
+.ed-kb .b { width: 24px; height: 74px; background: #1a1a22; color: #aaa; border: 1px solid #000; z-index: 1; font-size: 0; }
+.ed-kb .w.c { box-shadow: inset 0 -4px 0 var(--accent); }
+.ed-kb button:active { filter: brightness(.8); }
+.ed-notes { display: flex; flex-wrap: wrap; gap: 6px 0; min-height: 64px; max-height: 210px; overflow-y: auto; padding: 8px; margin-top: 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); }
+.ed-bar { display: flex; gap: 4px; padding: 0 8px; border-right: 2px solid var(--border); align-items: flex-end; }
+.ed-bar > span { font-size: 11px; color: var(--muted); align-self: flex-start; margin-right: 2px; }
+.chip { padding: 4px 8px; border-radius: 8px; font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 5px; background: var(--panel); }
+.chip i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.chip small { font-weight: 400; color: var(--muted); }
+.chip[aria-pressed="true"] { outline: 3px solid var(--accent); }
+.chip.rest { color: var(--muted); font-style: italic; }
+.ed-empty { color: var(--muted); font-size: 14px; padding: 6px; }
+.ed-chords { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.ed-chords label { display: flex; flex-direction: column; font-size: 11px; color: var(--muted); }
+.ed-chords select { padding: 4px 6px; font-size: 13px; }
+details { margin-top: 12px; }
+details summary { cursor: pointer; font-weight: 700; }
+.ed-text { font: 13px/1.4 ui-monospace, Menlo, monospace; min-height: 80px; resize: vertical; margin-top: 8px; }
+.ed-msg { font-size: 13px; color: var(--muted); min-height: 1.2em; }
+.ed-msg.err { color: #d64545; }
+.ed-foot { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px; }
+button.danger { color: #d64545; }
+@media (prefers-reduced-motion: reduce) { .meter i { transition: none; } }
+@media (max-width: 520px) { header h1 { font-size: 20px; } .controls input[type=range] { width: 80px; } }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Piano <span>Pal</span><em>Christmas</em></h1>
+  <button class="tune-chip" id="tuneChip" title="Change tuning">Tuning: half step down</button>
+  <div class="spacer"></div>
+  <select id="themeSel" aria-label="Theme"></select>
+  <button id="installBtn" hidden>⬇ Install app</button>
+  <button id="micBtn">🎤 Turn on listening</button>
+  <button id="settingsBtn" aria-label="Settings">⚙︎ Settings</button>
+</header>
+
+<div class="controls">
+  <select id="songSel" aria-label="Song"></select>
+  <button id="editSongBtn" hidden>✎ Edit song</button>
+  <button id="addSongBtn">＋ Add a song</button>
+  <select id="handsSel" aria-label="Which hands to play">
+    <option value="right">Right hand</option>
+    <option value="left">Left hand</option>
+    <option value="both">Both hands</option>
+  </select>
+  <select id="leftLevelSel" aria-label="Left-hand level" hidden></select>
+  <div class="seg" role="group" aria-label="Mode">
+    <button data-mode="wait" aria-pressed="true" title="The music waits until you play the right key">Learn</button>
+    <button data-mode="play" aria-pressed="false" title="The music keeps going, like a real band">Play</button>
+    <button data-mode="listen" aria-pressed="false" title="Watch and listen to the song first">Listen</button>
+  </div>
+  <label>Speed <input id="tempo" type="range" min="50" max="120" step="5" value="80"> <span id="tempoVal">80%</span></label>
+  <div class="band-box">
+    <label><input id="bandOn" type="checkbox" checked> Band</label>
+    <input id="fullness" type="range" min="0" max="100" step="1" value="30" aria-label="How full the band sounds">
+    <output id="fullVal">Calm</output>
+  </div>
+  <div class="spacer"></div>
+  <button id="restartBtn">↺ Restart</button>
+  <button id="playBtn" class="primary">▶ Start</button>
+</div>
+
+<main id="stageWrap">
+  <canvas id="cv"></canvas>
+  <div class="hud">
+    <div class="pill">Score <b id="score">0</b></div>
+    <div class="pill">Streak <b id="streak">0</b></div>
+    <div class="pill" title="How far through the song you are">Song <span class="prog"><i id="progBar"></i></span> <b id="progPct">0%</b></div>
+    <div class="pill heard" id="heardPill" hidden>Hearing <b id="heardNote">–</b>
+      <div class="meter" title="Left = flat, right = sharp"><i id="meterDot"></i></div>
+      <div class="level" title="How loud the microphone hears the piano"><i id="levelBar"></i></div>
+    </div>
+  </div>
+  <div class="lyrics" id="lyrics" hidden><div class="ly-cur" id="lyCur"></div><div class="ly-next" id="lyNext"></div></div>
+  <div class="prompt" id="prompt">Pick a song and press Start<small>Tap the keys below or play your piano</small></div>
+</main>
+
+<div class="foot">
+  <span id="tuneFoot"></span>
+  <span>Keyboard keys A W S E D F T G Y H U J K also play notes.</span>
+</div>
+
+<dialog id="settingsDlg">
+  <section>
+    <h2>Listening</h2>
+    <p>If the song sometimes doesn’t move on when you play the right key, make listening more forgiving.</p>
+    <div class="row" style="justify-content:space-between;margin-bottom:4px">
+      <b id="forgiveName">Relaxed</b>
+    </div>
+    <input id="forgive" type="range" min="0" max="4" step="1" value="2" aria-label="How forgiving listening is">
+    <div class="scale-labels"><span>Strict</span><span>Normal</span><span>Relaxed</span><span>Easy</span><span>Very relaxed</span></div>
+    <p id="forgiveDesc" style="margin-top:8px"></p>
+    <label class="opt"><span style="flex:1">In Learn mode, if a note is stuck, move on after
+      <select id="autoSkip" style="margin-left:6px">
+        <option value="0">never</option><option value="4">4 seconds</option><option value="8">8 seconds</option>
+      </select></span></label>
+    <label class="opt"><input type="checkbox" id="optOctave" checked><span>Accept the right note in any octave<small>Easier for beginners and more reliable with older pianos.</small></span></label>
+    <label class="opt"><input type="checkbox" id="optEcho" checked><span>Ignore the band’s sound<small>Leave on with speakers. With headphones, turn it off: some computers also quiet the piano when it’s on.</small></span></label>
+    <div class="note-box"><b>Mic tips:</b> the green bar under “Hearing” shows how loud the mic hears the piano. If it barely moves, put the device on the music stand or closer to the strings. A phone or a USB microphone usually hears better than a laptop’s built-in mic.</div>
+  </section>
+
+  <section>
+    <h2>Tuning</h2>
+    <p>Set how your piano is tuned. Everything the app plays is shifted to match it, and when it listens it shifts what it hears back to the right note names.</p>
+    <div class="row">
+      <button data-preset="0">Standard (A = 440)</button>
+      <button data-preset="-100">Half step down</button>
+      <button data-preset="-50">Quarter step down</button>
+    </div>
+    <div class="row" style="justify-content:space-between">
+      <span class="big-num" id="offsetVal">−100¢</span>
+      <span style="color:var(--muted)" id="aRef">A = 415.3 Hz</span>
+    </div>
+    <input id="offset" type="range" min="-200" max="100" step="1" value="-100" aria-label="Tuning offset in cents">
+    <p style="font-size:13px">100 cents = one half step. Negative means your piano is lower than standard.</p>
+    <div class="calib">
+      <h3 style="font-size:17px">Measure my piano</h3>
+      <p style="margin-bottom:8px">Play <b>middle C</b> (the white key just left of the two black keys in the middle) slowly, 3 or 4 times.</p>
+      <div class="row" style="margin:0">
+        <button id="calibBtn" class="primary">Start measuring</button>
+        <span id="calibMsg" style="color:var(--muted)"></span>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Display and sound</h2>
+    <label class="opt"><input type="checkbox" id="optNames" checked><span>Show note names on keys and notes</span></label>
+    <label class="opt"><input type="checkbox" id="optLyrics" checked><span>Show the words<small>Sing-along words at the top, and each word beside its note.</small></span></label>
+    <label class="opt"><span style="flex:1">Band volume<input type="range" id="bandVol" min="0" max="100" value="60"></span></label>
+  </section>
+  <div class="row" style="justify-content:flex-end;margin:16px 0 0"><button id="closeSettings" class="primary">Done</button></div>
+</dialog>
+
+<dialog id="installDlg">
+  <h2>Put Piano Pal on your home screen</h2>
+  <p id="installHow"></p>
+  <p>It opens full screen like any other app, and works without the internet once it’s installed.</p>
+  <div class="row" style="justify-content:flex-end;margin:0"><button id="installClose" class="primary">Got it</button></div>
+</dialog>
+
+<dialog id="resultDlg">
+  <h2 id="resTitle">Nice playing!</h2>
+  <div class="result-stars" id="resStars">★★★</div>
+  <div class="result-grid">
+    <div><b id="resHit">0</b>notes right</div>
+    <div><b id="resMiss">0</b>missed</div>
+    <div><b id="resWrong">0</b>wrong keys</div>
+  </div>
+  <div class="row" style="justify-content:flex-end;margin:0">
+    <button id="resClose">Close</button>
+    <button id="resAgain" class="primary">Play again</button>
+  </div>
+</dialog>
+
+<dialog id="editorDlg">
+  <h2 id="edHeading">Add a song</h2>
+  <p>Copy a song from your sheet music: pick a note length, then tap the keys (or play your piano with listening on). To fix a note, tap it below, then tap a new length or Delete.</p>
+  <div class="ed-grid">
+    <label>Song name<input id="edTitle" placeholder="e.g. Up on the House Top" autocomplete="off"></label>
+    <label>Theme<select id="edCat"></select></label>
+    <label>Beats per bar<select id="edMeter"><option value="4">4 (4/4)</option><option value="3">3 (3/4)</option><option value="2">2 (2/4)</option></select></label>
+    <label>Speed (BPM)<input id="edBpm" type="number" min="40" max="200" value="100"></label>
+  </div>
+
+  <div class="ed-tools">
+    <div class="seg" role="group" aria-label="Which hand you are writing" id="edHands">
+      <button type="button" data-hand="R" aria-pressed="true">Right hand</button>
+      <button type="button" data-hand="L" aria-pressed="false">Left hand</button>
+    </div>
+    <span class="ed-msg" id="edHandMsg"></span>
+  </div>
+  <div class="ed-tools" style="margin-top:0">
+    <div class="seg" role="group" aria-label="Note length" id="edLens"></div>
+    <label style="font-size:13px;display:flex;gap:4px;align-items:center"><input type="checkbox" id="edDotted"> Dotted</label>
+    <div class="spacer"></div>
+    <button id="edRest">Rest</button>
+    <button id="edDelete">⌫ Delete</button>
+  </div>
+  <div class="ed-kb-wrap" id="edKbWrap"><div class="ed-kb" id="edKb"></div></div>
+  <label class="opt" style="margin:8px 0 0"><input type="checkbox" id="edListen" checked><span>Add the notes I play on my piano<small>Works when listening is on. Each note gets the length picked above.</small></span></label>
+
+  <div class="ed-notes" id="edNotes"></div>
+  <div class="ed-msg" id="edCount"></div>
+
+  <h3 style="font-size:16px;margin-top:12px">Band chords</h3>
+  <div class="ed-msg">Chords are picked automatically for each bar. If your sheet music shows chord names above the notes, you can choose those instead.</div>
+  <div class="ed-chords" id="edChords"></div>
+
+  <h3 style="font-size:16px;margin-top:14px">Words (optional)</h3>
+  <div class="ed-msg">Type the words for the right-hand notes, one syllable per note. Split longer words with hyphens: <code>Ru-dolph</code>. When one syllable is held over two notes, add <code>_</code> for the extra note. Start a new line wherever the song breaks.</div>
+  <textarea class="ed-text" id="edLyrics" spellcheck="true" aria-label="Song words" placeholder="Up on the house-top _ rein-deer pause"></textarea>
+  <div class="ed-msg" id="edLyricsMsg"></div>
+
+  <details id="edTextBox">
+    <summary>Type the notes instead (for the hand picked above)</summary>
+    <div class="ed-msg">One note per word: letter, octave and length in beats, like <code>E4:1 D4:0.5 C4:2</code>. Use # for sharp, b for flat and <code>R:1</code> for a rest. Middle C is C4.</div>
+    <textarea class="ed-text" id="edText" spellcheck="false" aria-label="Notes as text"></textarea>
+    <div class="row" style="margin:6px 0 0"><button id="edTextApply">Use these notes</button><span class="ed-msg" id="edTextMsg"></span></div>
+  </details>
+
+  <details>
+    <summary>Move songs to another device</summary>
+    <div class="ed-msg">Your songs are saved in this browser only. To put them on another phone, tablet or computer, copy this text, send it to yourself, and paste it into Piano Pal on the other device.</div>
+    <textarea class="ed-text" id="edShare" spellcheck="false" aria-label="Song text for sharing"></textarea>
+    <div class="row" style="margin:6px 0 0"><button id="edCopy">Copy my songs</button><button id="edImport">Add songs from pasted text</button><span class="ed-msg" id="edShareMsg"></span></div>
+  </details>
+
+  <div class="ed-foot">
+    <button id="edDeleteSong" class="danger" hidden>Delete song</button>
+    <button id="edHear">▶ Hear it</button>
+    <div class="spacer"></div>
+    <span class="ed-msg err" id="edErr"></span>
+    <button id="edCancel">Cancel</button>
+    <button id="edSave" class="primary">Save song</button>
+  </div>
+</dialog>
+
+<script>
+"use strict";
+// ---------- Music data ----------
+const NAMES = ['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
+// Boomwhacker-style colors, one per letter name, so kids can match notes to keys.
+const LETTER_COLORS = { C:'#ff5d5d', D:'#ff9a3c', E:'#ffd23f', F:'#5fd068', G:'#3fb8f0', A:'#9b7bff', B:'#ff7ac8' };
+let LO = 60, HI = 76; // keyboard range; widened per song when needed
+const isBlack = m => [1,3,6,8,10].includes(((m % 12) + 12) % 12);
+const noteName = m => NAMES[((m % 12) + 12) % 12];
+const noteColor = m => LETTER_COLORS[noteName(m)[0]];
+
+function noteToMidi(n) {
+  const m = n.match(/^([A-G])(#|b)?(\d)$/);
+  const base = { C:0, D:2, E:4, F:5, G:7, A:9, B:11 }[m[1]];
+  return 12 * (+m[3] + 1) + base + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0);
+}
+function parseSeq(str, fn) {
+  let beat = 0; const out = [];
+  for (const tok of str.trim().split(/\s+/)) {
+    const [n, d] = tok.split(':'); const dur = d ? parseFloat(d) : 1;
+    if (n !== 'R') out.push(fn(n, beat, dur));
+    beat += dur;
+  }
+  return { items: out, length: beat };
+}
+// Chord names are a root (C, C#, Eb…) plus nothing (major), "m" (minor) or "7".
+const ROOT_NAMES = ['C','C#','D','Eb','E','F','F#','G','Ab','A','Bb','B'];
+const ROOT_PC = { C:0, 'C#':1, Db:1, D:2, 'D#':3, Eb:3, E:4, F:5, 'F#':6, Gb:6, G:7, 'G#':8, Ab:8, A:9, 'A#':10, Bb:10, B:11 };
+const QUALITY = { '': [0,4,7], m: [0,3,7], '7': [0,4,7,10] };
+const ALL_CHORDS = ROOT_NAMES.flatMap(r => [r, r + 'm', r + '7']);
+function chordInfo(name) {
+  const m = /^([A-G][#b]?)(m|7)?$/.exec(name) || [, 'C', ''];
+  const root = ROOT_PC[m[1]];
+  return { root, tones: QUALITY[m[2] || ''].map(i => (root + i) % 12) };
+}
+
+// Themes group songs into categories; the song list shows the current theme's songs first.
+const THEMES = {
+  christmas: { label: 'Christmas', cat: 'christmas', group: 'Christmas carols' },
+  classic:   { label: 'Classic',   cat: 'kids',      group: 'Beginner songs' },
+};
+const BUILTIN_SONGS = [
+  { id:'twinkle', cat:'kids', title:'Twinkle Twinkle Little Star', bpm:90, meter:4,
+    melody:'C4 C4 G4 G4 A4 A4 G4:2 F4 F4 E4 E4 D4 D4 C4:2 G4 G4 F4 F4 E4 E4 D4:2 G4 G4 F4 F4 E4 E4 D4:2 C4 C4 G4 G4 A4 A4 G4:2 F4 F4 E4 E4 D4 D4 C4:2',
+    chords:'C:2 C:2 F:2 C:2 F:2 C:2 G:2 C:2 C:2 F:2 C:2 G:2 C:2 F:2 C:2 G:2 C:2 C:2 F:2 C:2 F:2 C:2 G:2 C:2' },
+  { id:'mary', cat:'kids', title:'Mary Had a Little Lamb', bpm:100, meter:4,
+    melody:'E4 D4 C4 D4 E4 E4 E4:2 D4 D4 D4:2 E4 G4 G4:2 E4 D4 C4 D4 E4 E4 E4 E4 D4 D4 E4 D4 C4:4',
+    chords:'C:4 C:4 G:4 C:4 C:4 C:4 G:4 C:4' },
+  { id:'hcb', cat:'kids', title:'Hot Cross Buns', bpm:90, meter:4,
+    melody:'E4 D4 C4:2 E4 D4 C4:2 C4:0.5 C4:0.5 C4:0.5 C4:0.5 D4:0.5 D4:0.5 D4:0.5 D4:0.5 E4 D4 C4:2',
+    chords:'C:4 C:4 C:2 G:2 C:1 G:1 C:2' },
+  // Ronnie-Mode! — composed for Ronnie, 2026 (Super Hat Bros). From ronnie-mode.abc / make-ronnie-mode.py:
+  // a 4-bar A-minor pentatonic riff over Am | G | Am | C, 124 BPM, 24 bars, disco drums and bass.
+  { id:'ronnie', cat:'kids', title:'Ronnie-Mode!', bpm:124, meter:4, style:'disco',
+    melody: (() => {
+      const riff = [
+        'A4:0.5 C5:0.5 D5:0.5 E5:0.5 R:0.5 D5:0.5 C5:0.5 A4:0.5',
+        'G5:0.5 A4:0.5 C5:0.5 R:0.5 A4:0.5 G5:0.5 E5:0.5 R:0.5',
+        'A4:0.5 C5:0.5 D5:0.5 E5:0.5 G5:0.5 E5:0.5 D5:0.5 C5:0.5',
+        'A4:0.5 R:0.5 E5:0.5 D5:0.5 C5:0.5 R:0.5 A4:0.5 R:0.5',
+      ];
+      return ['R:8', riff[2], riff[3], ...Array(5).fill(riff.join(' '))].join(' ');
+    })(),
+    chords: Array(6).fill('Am:4 G:4 Am:4 C:4').join(' ') },
+  { id:'ode', cat:'kids', title:'Ode to Joy', bpm:100, meter:4,
+    melody:'E4 E4 F4 G4 G4 F4 E4 D4 C4 C4 D4 E4 E4:1.5 D4:0.5 D4:2 E4 E4 F4 G4 G4 F4 E4 D4 C4 C4 D4 E4 D4:1.5 C4:0.5 C4:2',
+    chords:'C:4 G:4 C:4 G:4 C:4 G:4 C:4 G:2 C:2' },
+  { id:'jingle', cat:'christmas', title:'Jingle Bells', bpm:110, meter:4,
+    melody:'E4 E4 E4:2 E4 E4 E4:2 E4 G4 C4:1.5 D4:0.5 E4:4 F4 F4 F4:1.5 F4:0.5 F4 E4 E4 E4:0.5 E4:0.5 E4 D4 D4 E4 D4:2 G4:2 E4 E4 E4:2 E4 E4 E4:2 E4 G4 C4:1.5 D4:0.5 E4:4 F4 F4 F4:1.5 F4:0.5 F4 E4 E4 E4:0.5 E4:0.5 G4 G4 F4 D4 C4:4',
+    chords:'C:4 C:4 C:4 C:4 F:4 C:4 D7:4 G7:4 C:4 C:4 C:4 C:4 F:4 C:4 G7:4 C:4' },
+  { id:'deck', cat:'christmas', title:'Deck the Halls', bpm:104, meter:4,
+    melody:'G4:1.5 F4:0.5 E4 D4 C4 D4 E4 C4 D4:0.5 E4:0.5 F4:0.5 D4:0.5 E4:1.5 D4:0.5 C4 B3 C4:2 ' +
+           'G4:1.5 F4:0.5 E4 D4 C4 D4 E4 C4 D4:0.5 E4:0.5 F4:0.5 D4:0.5 E4:1.5 D4:0.5 C4 B3 C4:2 ' +
+           'D4:1.5 E4:0.5 F4 D4 E4:1.5 F4:0.5 G4 D4 E4:0.5 F#4:0.5 G4 A4:0.5 B4:0.5 C5 B4 A4 G4:2 ' +
+           'G4:1.5 F4:0.5 E4 D4 C4 D4 E4 C4 A4:0.5 A4:0.5 A4:0.5 A4:0.5 G4:1.5 F4:0.5 E4 D4 C4:2',
+    chords:'C:4 C:4 G7:2 C:2 G7:2 C:2 C:4 C:4 G7:2 C:2 G7:2 C:2 G7:4 C:2 G:2 D7:4 G:4 C:4 F:2 C:2 F:2 C:2 G7:2 C:2' },
+  // Austin's 1909 setting; the gift bars are really 3/4, so bar lines drift there. (Full song set below.)
+  { id:'twelve', cat:'christmas', title:'The Twelve Days of Christmas', bpm:100, meter:4,
+    melody:'R:3 G4:0.5 G4:0.5 G4:1 C5:0.5 C5:0.5 C5:1 B4:0.5 C5:0.5 D5:0.5 E5:0.5 F5:0.5 D5:0.5 E5:1.5 F5:0.5 G5:1 A5:0.5 F5:0.5 E5:0.5 C5:0.5 D5:1 C5:3 ' +
+           'G4:0.5 G4:0.5 G4:0.5 C5:0.5 C5:0.5 C5:0.5 C5:1 B4:0.5 C5:0.5 D5:0.5 E5:0.5 F5:0.5 D5:0.5 E5:2 G5:1 D5:0.5 E5:0.5 F5:1 E5:0.5 F5:0.5 G5:1 A5:0.5 F5:0.5 E5:0.5 C5:0.5 D5:1 C5:3 ' +
+           'G4:0.5 G4:0.5 G4:1 C5:0.5 C5:0.5 C5:1 B4:0.5 C5:0.5 D5:0.5 E5:0.5 F5:0.5 D5:0.5 E5:2 G5:2 A5:1 F#5:1 G5:4 G5:0.5 F5:0.5 E5:0.5 D5:0.5 C5:1 F5:1 A4:1 C5:1 ' +
+           'D5:0.5 C5:0.5 B4:0.5 A4:0.5 G4:1 E5:0.5 F5:0.5 G5:1 A5:0.5 F5:0.5 E5:0.5 C5:0.5 D5:1 C5:3 R:1',
+    chords:'C:4 C:2 Am:2 F:1 G7:1 C:2 F:2 Am:1 G7:1 C:4 C:2 Am:2 F:1 G7:1 C:2 G7:4 F:2 Am:1 G7:1 C:4 C:2 Am:2 F:1 G7:1 C:2 C:2 D7:2 G:4 G7:2 C:1 F:3 G7:4 F:2 Am:1 G7:1 C:4' },
+  { id:'housetop', cat:'christmas', title:'Up on the House Top', bpm:112, meter:4,
+    melody:'G4:1 G4:0.5 A4:0.5 G4:1 E4:0.5 D4:0.5 C4:1 E4:1 G4:2 A4:1 A4:1 G4:1 E4:1 D4:1 G4:1 G4:2 ' +
+           'G4:1 G4:0.5 A4:0.5 G4:1 E4:0.5 D4:0.5 C4:1 E4:1 G4:2 A4:1 A4:0.5 A4:0.5 G4:0.5 G4:0.5 E4:1 D4:1 G4:1 C4:2 ' +
+           'F4:1 F4:1 A4:2 G4:1 G4:0.5 G4:0.5 E4:2 D4:1 F4:1 F4:2 E4:1 G4:0.5 G4:0.5 C4:1 E4:1 ' +
+           'G4:1 G4:0.5 A4:0.5 G4:1 E4:1 F4:1 G4:1 A4:2 G4:1 G4:0.5 A4:0.5 G4:1 E4:0.5 E4:0.5 D4:1 G4:1 C4:2',
+    chords:'C:4 C:4 F:2 C:2 G7:4 C:4 C:4 F:2 C:2 G7:2 C:2 F:4 C:4 G7:4 C:4 C:3 C7:1 F:4 C:4 G7:2 C:2' },
+  { id:'joy', cat:'christmas', title:'Joy to the World', bpm:92, meter:4,
+    melody:'C5 B4:0.75 A4:0.25 G4:1.5 F4:0.5 E4 D4 C4:1.5 G4:0.5 A4:1.5 A4:0.5 B4:1.5 B4:0.5 C5:1.5 C5:0.5 ' +
+           'C5:0.5 B4:0.5 A4:0.5 G4:0.5 G4:0.75 F4:0.25 E4:0.5 E4:0.5 E4:0.5 E4:0.5 E4:0.5 E4:0.25 F4:0.25 G4:1.5 F4:0.25 E4:0.25 ' +
+           'D4:0.5 D4:0.5 D4:0.5 D4:0.25 E4:0.25 F4:1.5 E4:0.25 D4:0.25 C4:0.5 C5 A4:0.5 G4:0.75 F4:0.25 E4:0.5 F4:0.5 E4 D4 C4:2',
+    chords:'C:4 G7:2 C:2 F:2 G:2 C:10 G7:4 F:2 C:2 G7:2 C:2' },
+  { id:'wish', cat:'christmas', title:'We Wish You a Merry Christmas', bpm:100, meter:3,
+    melody:'R:2 G4 C5 C5:0.5 D5:0.5 C5:0.5 B4:0.5 A4 A4 A4 D5 D5:0.5 E5:0.5 D5:0.5 C5:0.5 B4 G4 G4 ' +
+           'E5 E5:0.5 F5:0.5 E5:0.5 D5:0.5 C5 A4 G4:0.5 G4:0.5 A4 D5 B4 C5:2 G4 ' +
+           'C5 C5 C5 B4:2 B4 C5 B4 A4 G4:2 D5 E5 D5 C5 G5 G4 G4:0.5 G4:0.5 A4 D5 B4 C5:3',
+    chords:'C:6 F:3 D7:3 G:3 C:3 F:3 G7:3 C:6 G:3 G7:3 C:9 G7:3 C:3' },
+  { id:'silent', cat:'christmas', title:'Silent Night', bpm:84, meter:3,
+    melody:'G4:1.5 A4:0.5 G4 E4:3 G4:1.5 A4:0.5 G4 E4:3 D5:2 D5 B4:3 C5:2 C5 G4:3 ' +
+           'A4:2 A4 C5:1.5 B4:0.5 A4 G4:1.5 A4:0.5 G4 E4:3 A4:2 A4 C5:1.5 B4:0.5 A4 G4:1.5 A4:0.5 G4 E4:3 ' +
+           'D5:2 D5 F5:1.5 D5:0.5 B4 C5:3 E5:3 C5:1.5 G4:0.5 E4 G4:1.5 F4:0.5 D4 C4:6',
+    chords:'C:6 C:6 G7:6 C:6 F:6 C:6 F:6 C:6 G7:6 C:6 C:3 G7:3 C:6' },
+];
+
+// ---------- Full-length songs ----------
+// Most carols sing every verse to the same tune, so the full song repeats the melody and chords
+// once per verse and each verse brings its own words. Words are all public domain, one syllable per melody note
+// (see parseLyrics for the format).
+const rep = (s, n) => Array(n).fill(s.trim()).join(' ');
+const songById = id => BUILTIN_SONGS.find(s => s.id === id);
+function repeatVerses(id, n) { const s = songById(id); s.melody = rep(s.melody, n); s.chords = rep(s.chords, n); }
+
+repeatVerses('twinkle', 2);
+repeatVerses('mary', 4);
+repeatVerses('deck', 3);
+repeatVerses('housetop', 3); // each pass is a verse plus the "Ho, ho, ho!" chorus
+repeatVerses('joy', 4);
+repeatVerses('silent', 3);
+
+// Jingle Bells: the "Dashing through the snow" verse, then the chorus.
+{
+  const s = songById('jingle');
+  s.melody = 'G3 E4 D4 C4 G3:3 G3:0.5 G3:0.5 G3 E4 D4 C4 A3:4 A3 F4 E4 D4 B3:4 G4 G4 F4 D4 E4:4 ' +
+             'G3 E4 D4 C4 G3:4 G3 E4 D4 C4 A3:3 A3 A3 F4 E4 D4 G4 G4 G4 G4 A4 G4 F4 D4 C4:4 ' + s.melody;
+  s.chords = 'C:4 C:4 C:4 F:4 F:4 G:4 G7:4 C:4 C:4 C:4 C:4 F:4 F:4 G7:4 G7:4 C:4 ' + s.chords;
+}
+
+// We Wish You a Merry Christmas: four verses, each followed by the "Good tidings" refrain.
+{
+  const verse = 'C5 C5:0.5 D5:0.5 C5:0.5 B4:0.5 A4 A4 A4 D5 D5:0.5 E5:0.5 D5:0.5 C5:0.5 B4 G4 G4 ' +
+                'E5 E5:0.5 F5:0.5 E5:0.5 D5:0.5 C5 A4 G4:0.5 G4:0.5 A4 D5 B4 C5:2 G4';
+  const refrain = 'C5 C5 C5 B4:2 B4 C5 B4 A4 G4:2 D5 E5 D5 C5 G5 G4 G4:0.5 G4:0.5 A4 D5 B4';
+  const block = `${verse} ${refrain}`;
+  const s = songById('wish');
+  // a pickup "We" before each verse; the last refrain ends on a full bar
+  s.melody = `R:2 G4 ${block} C5:2 G4 ${block} C5:2 G4 ${block} C5:2 G4 ${block} C5:3`;
+  s.chords = 'C:3 ' + rep('C:3 F:3 D7:3 G:3 C:3 F:3 G7:3 C:3 C:3 G:3 G7:3 C:9 G7:3 C:3', 4);
+}
+
+// The Twelve Days of Christmas, all twelve verses (Austin's 1909 tune). From day 3 each new gift is a short
+// 3/4 bar on the same figure, stacked in countdown order before "Five golden rings".
+songById('twelve').melody = 'R:3 G4:0.5 G4:0.5 G4:1 C5:0.5 C5:0.5 C5:1 B4:0.5 C5:0.5 D5:0.5 E5:0.5 F5:0.5 D5:0.5 E5:1.5 F5:0.5 G5:1 A5:0.5 F5:0.5 E5:0.5 C5:0.5 D5:1 C5:3 G4:0.5 G4:0.5 G4:0.5 C5:0.5 C5:0.5 C5:0.5 C5:1 B4:0.5 C5:0.5 D5:0.5 E5:0.5 F5:0.5 D5:0.5 E5:2 G5:1 D5:0.5 E5:0.5 F5:1 E5:0.5 F5:0.5 G5:1 A5:0.5 F5:0.5 E5:0.5 C5:0.5 D5:1 C5:3 G4:0.5 G4:0.5 G4:1 C5:0.5 C5:0.5 C5:1 B4:0.5 C5:0.5 D5:0.5 E5:0.5 F5:0.5 D5:0.5 E5:2 G5:1 D5:0.5 E5:0.5 F5:1 G5:1 D5:0.5 E5:0.5 F5:1 E5:0.5 F5:0.5 G5:1 A5:0.5 F5:0.5 E5:0.5 C5:0.5 D5:1 C5:3 G4:0.5 G4:0.5 G4:1 C5:0.5 C5:0.5 C5:1 B4:0.5 C5:0.5 D5:0.5 E5:0.5 F5:0.5 D5:0.5 E5:2 G5:1 D5:0.5 E5:0.5 F5:1 G5:1 D5:0.5 E5:0.5 F5:1 G5:1 D5:0.5 E5:0.5 F5:1 E5:0.5 F5:0.5 G5:1 A5:0.5 F5:0.5 E5:0.5 C5:0.5 D5:1 C5:3 G4:0.5 G4:0.5 G4:1 C5:0.5 C5:0.5 C5:1 B4:0.5 C5:0.5 D5:0.5 E5:0.5 F5:0.5 D5:0.5 E5:2 G5:2 A5:1 F#5:1 G5:4 G5:0.5 F5:0.5 E5:0.5 D5:0.5 C5:1 F5:1 A4:1 C5:1 D5:0.5 C5:0.5 B4:0.5 A4:0.5 G4:1 E5:0.5 F5:0.5 G5:1 A5:0.5 F5:0.5 E5:0.5 C5:0.5 D5:1 C5:3 G4:0.5 G4:0.5 G4:1 C5:0.5 C5:0.5 C5:1 B4:0.5 C5:0.5 D5:0.5 E5:0.5 F5:0.5 D5:0.5 E5:2 G5:1 D5:0.5 E5:0.5 F5:0.5 D5:0.5 G5:2 A5:1 F#5:1 G5:4 G5:0.5 F5:0.5 E5:0.5 D5:0.5 C5:1 F5:1 A4:1 C5:1 D5:0.5 C5:0.5 B4:0.5 A4:0.5 G4:1 E5:0.5 F5:0.5 G5:1 A5:0.5 F5:0.5 E5:0.5 C5:0.5 D5:1 C5:3 G4:0.5 G4:0.5 G4:0.5 C5:0.5 C5:0.5 C5:0.5 C5:1 B4:0.5 C5:0.5 D5:0.5 E5:0.5 F5:0.5 D5:0.5 E5:2 G5:0.5 G5:0.5 D5:0.5 E5:0.5 F5:0.5 D5:0.5 G5:1 D5:0.5 E5:0.5 F5:0.5 D5:0.5 G5:2 A5:1 F#5:1 G5:4 G5:0.5 F5:0.5 E5:0.5 D5:0.5 C5:1 F5:1 A4:1 C5:1 D5:0.5 C5:0.5 B4:0.5 A4:0.5 G4:1 E5:0.5 F5:0.5 G5:1 A5:0.5 F5:0.5 E5:0.5 C5:0.5 D5:1 C5:3 G4:0.5 G4:0.5 G4:1 C5:0.5 C5:0.5 C5:1 B4:0.5 C5:0.5 D5:0.5 E5:0.5 F5:0.5 D5:0.5 E5:2 G5:1 D5:0.5 E5:0.5 F5:0.5 D5:0.5 G5:0.5 G5:0.5 D5:0.5 E5:0.5 F5:0.5 D5:0.5 G5:1 D5:0.5 E5:0.5 F5:0.5 D5:0.5 G5:2 A5:1 F#5:1 G5:4 G5:0.5 F5:0.5 E5:0.5 D5:0.5 C5:1 F5:1 A4:1 C5:1 D5:0.5 C5:0.5 B4:0.5 A4:0.5 G4:1 E5:0.5 F5:0.5 G5:1 A5:0.5 F5:0.5 E5:0.5 C5:0.5 D5:1 C5:3 G4:0.5 G4:0.5 G4:1 C5:0.5 C5:0.5 C5:1 B4:0.5 C5:0.5 D5:0.5 E5:0.5 F5:0.5 D5:0.5 E5:2 G5:1 D5:0.5 E5:0.5 F5:0.5 D5:0.5 G5:1 D5:0.5 E5:0.5 F5:0.5 D5:0.5 G5:0.5 G5:0.5 D5:0.5 E5:0.5 F5:0.5 D5:0.5 G5:1 D5:0.5 E5:0.5 F5:0.5 D5:0.5 G5:2 A5:1 F#5:1 G5:4 G5:0.5 F5:0.5 E5:0.5 D5:0.5 C5:1 F5:1 A4:1 C5:1 D5:0.5 C5:0.5 B4:0.5 A4:0.5 G4:1 E5:0.5 F5:0.5 G5:1 A5:0.5 F5:0.5 E5:0.5 C5:0.5 D5:1 C5:3 G4:0.5 G4:0.5 G4:1 C5:0.5 C5:0.5 C5:1 B4:0.5 C5:0.5 D5:0.5 E5:0.5 F5:0.5 D5:0.5 E5:2 G5:1 D5:0.5 E5:0.5 F5:0.5 D5:0.5 G5:1 D5:0.5 E5:0.5 F5:0.5 D5:0.5 G5:1 D5:0.5 E5:0.5 F5:0.5 D5:0.5 G5:0.5 G5:0.5 D5:0.5 E5:0.5 F5:0.5 D5:0.5 G5:1 D5:0.5 E5:0.5 F5:0.5 D5:0.5 G5:2 A5:1 F#5:1 G5:4 G5:0.5 F5:0.5 E5:0.5 D5:0.5 C5:1 F5:1 A4:1 C5:1 D5:0.5 C5:0.5 B4:0.5 A4:0.5 G4:1 E5:0.5 F5:0.5 G5:1 A5:0.5 F5:0.5 E5:0.5 C5:0.5 D5:1 C5:3 G4:0.5 G4:0.25 G4:0.25 G4:0.5 C5:0.5 C5:0.5 C5:0.5 C5:1 B4:0.5 C5:0.5 D5:0.5 E5:0.5 F5:0.5 D5:0.5 E5:2 G5:0.25 G5:0.25 G5:0.5 D5:0.5 E5:0.5 F5:0.5 D5:0.5 G5:1 D5:0.5 E5:0.5 F5:0.5 D5:0.5 G5:1 D5:0.5 E5:0.5 F5:0.5 D5:0.5 G5:1 D5:0.5 E5:0.5 F5:0.5 D5:0.5 G5:0.5 G5:0.5 D5:0.5 E5:0.5 F5:0.5 D5:0.5 G5:1 D5:0.5 E5:0.5 F5:0.5 D5:0.5 G5:2 A5:1 F#5:1 G5:4 G5:0.5 F5:0.5 E5:0.5 D5:0.5 C5:1 F5:1 A4:1 C5:1 D5:0.5 C5:0.5 B4:0.5 A4:0.5 G4:1 E5:0.5 F5:0.5 G5:1 A5:0.5 F5:0.5 E5:0.5 C5:0.5 D5:1 C5:3 G4:0.5 G4:0.5 G4:1 C5:0.5 C5:0.5 C5:1 B4:0.5 C5:0.5 D5:0.5 E5:0.5 F5:0.5 D5:0.5 E5:2 G5:1 D5:0.5 E5:0.5 F5:0.5 D5:0.5 G5:0.25 G5:0.25 G5:0.5 D5:0.5 E5:0.5 F5:0.5 D5:0.5 G5:1 D5:0.5 E5:0.5 F5:0.5 D5:0.5 G5:1 D5:0.5 E5:0.5 F5:0.5 D5:0.5 G5:1 D5:0.5 E5:0.5 F5:0.5 D5:0.5 G5:0.5 G5:0.5 D5:0.5 E5:0.5 F5:0.5 D5:0.5 G5:1 D5:0.5 E5:0.5 F5:0.5 D5:0.5 G5:2 A5:1 F#5:1 G5:4 G5:0.5 F5:0.5 E5:0.5 D5:0.5 C5:1 F5:1 A4:1 C5:1 D5:0.5 C5:0.5 B4:0.5 A4:0.5 G4:1 E5:0.5 F5:0.5 G5:1 A5:0.5 F5:0.5 E5:0.5 C5:0.5 D5:1 C5:3 R:1';
+songById('twelve').chords = 'C:4 C:2 Am:2 F:1 G7:1 C:2 F:2 Am:1 G7:1 C:4 C:2 Am:2 F:1 G7:1 C:2 G7:4 F:2 Am:1 G7:1 C:4 C:2 Am:2 F:1 G7:1 C:2 G7:3 G7:4 F:2 Am:1 G7:1 C:4 C:2 Am:2 F:1 G7:1 C:2 G7:3 G7:3 G7:4 F:2 Am:1 G7:1 C:4 C:2 Am:2 F:1 G7:1 C:2 C:2 D7:2 G:4 G7:2 C:1 F:3 G7:4 F:2 Am:1 G7:1 C:4 C:2 Am:2 F:1 G7:1 C:2 G7:3 C:2 D7:2 G:4 G7:2 C:1 F:3 G7:4 F:2 Am:1 G7:1 C:4 C:2 Am:2 F:1 G7:1 C:2 G7:3 G7:3 C:2 D7:2 G:4 G7:2 C:1 F:3 G7:4 F:2 Am:1 G7:1 C:4 C:2 Am:2 F:1 G7:1 C:2 G7:3 G7:3 G7:3 C:2 D7:2 G:4 G7:2 C:1 F:3 G7:4 F:2 Am:1 G7:1 C:4 C:2 Am:2 F:1 G7:1 C:2 G7:3 G7:3 G7:3 G7:3 C:2 D7:2 G:4 G7:2 C:1 F:3 G7:4 F:2 Am:1 G7:1 C:4 C:2 Am:2 F:1 G7:1 C:2 G7:3 G7:3 G7:3 G7:3 G7:3 C:2 D7:2 G:4 G7:2 C:1 F:3 G7:4 F:2 Am:1 G7:1 C:4 C:2 Am:2 F:1 G7:1 C:2 G7:3 G7:3 G7:3 G7:3 G7:3 G7:3 C:2 D7:2 G:4 G7:2 C:1 F:3 G7:4 F:2 Am:1 G7:1 C:4 C:2 Am:2 F:1 G7:1 C:2 G7:3 G7:3 G7:3 G7:3 G7:3 G7:3 G7:3 C:2 D7:2 G:4 G7:2 C:1 F:3 G7:4 F:2 Am:1 G7:1 C:4';
+
+// Ode to Joy, the whole theme: A A' B A'.
+{
+  const s = songById('ode');
+  s.melody += ' D4 D4 E4 C4 D4 E4:0.5 F4:0.5 E4 C4 D4 E4:0.5 F4:0.5 E4 D4 C4 D4 G3:2 E4 E4 F4 G4 G4 F4 E4 D4 C4 C4 D4 E4 D4:1.5 C4:0.5 C4:2';
+  s.chords += ' G:2 C:2 G7:2 C:2 G7:4 C:1 G:3 C:4 G:4 C:4 G:2 C:2';
+}
+
+const BUILTIN_LYRICS = {
+  twinkle:
+    'Twin-kle, twin-kle, lit-tle star, / how I won-der what you are. / Up a-bove the world so high, / like a dia-mond in the sky. / ' +
+    'Twin-kle, twin-kle, lit-tle star, / how I won-der what you are. / ' +
+    'When the blaz-ing sun is gone, / when he noth-ing shines up-on, / then you show your lit-tle light, / twin-kle, twin-kle, all the night. / ' +
+    'Twin-kle, twin-kle, lit-tle star, / how I won-der what you are.',
+  mary:
+    'Ma-ry had a lit-tle lamb, lit-tle lamb, lit-tle lamb, / Ma-ry had a lit-tle lamb, its fleece was white as snow. / ' +
+    'Ev-ery-where that Ma-ry went, Ma-ry went, Ma-ry went, / ev-ery-where that Ma-ry went, the lamb was sure to go. / ' +
+    'Fol-lowed her to school one day, school one day, school one day, / fol-lowed her to school one day, it was a-gainst the rule. / ' +
+    'Made the chil-dren laugh and play, laugh and play, laugh and play, / made the chil-dren laugh and play to see a lamb at school.',
+  hcb: 'Hot cross buns, / hot cross buns, / one a pen-ny, two a pen-ny, / hot cross buns.',
+  jingle:
+    'Dash-ing through the snow in a one-horse o-pen sleigh, / o’er the fields we go, laugh-ing all the way. / ' +
+    'Bells on bob-tail ring, mak-ing spi-rits bright, / what fun it is to ride and sing a sleigh-ing song to-night! / ' +
+    'Jin-gle bells, jin-gle bells, jin-gle all the way. / Oh what fun it is to ride in a one-horse o-pen sleigh, hey! / ' +
+    'Jin-gle bells, jin-gle bells, jin-gle all the way. / Oh what fun it is to ride in a one-horse o-pen sleigh!',
+  deck:
+    'Deck the halls with boughs of hol-ly, / Fa la la la la, la la la la. / ’Tis the sea-son to be jol-ly, / Fa la la la la, la la la la. / ' +
+    'Don we now our gay ap-par-el, / Fa la la, la la la, la la la. / Troll the an-cient Yule-tide car-ol, / Fa la la la la, la la la la. / ' +
+    'See the blaz-ing Yule be-fore us, / Fa la la la la, la la la la. / Strike the harp and join the cho-rus, / Fa la la la la, la la la la. / ' +
+    'Fol-low me in mer-ry mea-sure, / Fa la la, la la la, la la la. / While I tell of Yule-tide trea-sure, / Fa la la la la, la la la la. / ' +
+    'Fast a-way the old year pass-es, / Fa la la la la, la la la la. / Hail the new, ye lads and lass-es, / Fa la la la la, la la la la. / ' +
+    'Sing we joy-ous, all to-geth-er, / Fa la la, la la la, la la la. / Heed-less of the wind and wea-ther, / Fa la la la la, la la la la.',
+  twelve: 'On the first day of Christ-mas my true love gave to me / a par-tridge _ in a pear tree. / On the sec-ond day of Christ-mas my true love gave to me / two tur-tle doves and a par-tridge _ in a pear tree. / On the third day of Christ-mas my true love gave to me / three French _ hens / two tur-tle doves and a par-tridge _ in a pear tree. / On the fourth day of Christ-mas my true love gave to me / four call-ing birds / three French _ hens / two tur-tle doves and a par-tridge _ in a pear tree. / On the fifth day of Christ-mas my true love gave to me / five gol-den rings / four _ call-ing birds, three French hens, / two _ tur-tle doves and a par-tridge _ in a pear tree. / On the sixth day of Christ-mas my true love gave to me / six geese a-lay-ing / five gol-den rings / four _ call-ing birds, three French hens, / two _ tur-tle doves and a par-tridge _ in a pear tree. / On the sev-enth day of Christ-mas my true love gave to me / sev-en swans a-swim-ming / six geese a-lay-ing / five gol-den rings / four _ call-ing birds, three French hens, / two _ tur-tle doves and a par-tridge _ in a pear tree. / On the eighth day of Christ-mas my true love gave to me / eight maids a-milk-ing / sev-en swans a-swim-ming / six geese a-lay-ing / five gol-den rings / four _ call-ing birds, three French hens, / two _ tur-tle doves and a par-tridge _ in a pear tree. / On the ninth day of Christ-mas my true love gave to me / nine la-dies danc-ing / eight maids a-milk-ing / sev-en swans a-swim-ming / six geese a-lay-ing / five gol-den rings / four _ call-ing birds, three French hens, / two _ tur-tle doves and a par-tridge _ in a pear tree. / On the tenth day of Christ-mas my true love gave to me / ten lords a-leap-ing / nine la-dies danc-ing / eight maids a-milk-ing / sev-en swans a-swim-ming / six geese a-lay-ing / five gol-den rings / four _ call-ing birds, three French hens, / two _ tur-tle doves and a par-tridge _ in a pear tree. / On the e-lev-enth day of Christ-mas my true love gave to me / e-lev-en pi-pers pip-ing / ten lords a-leap-ing / nine la-dies danc-ing / eight maids a-milk-ing / sev-en swans a-swim-ming / six geese a-lay-ing / five gol-den rings / four _ call-ing birds, three French hens, / two _ tur-tle doves and a par-tridge _ in a pear tree. / On the twelfth day of Christ-mas my true love gave to me / twelve drum-mers drum-ming / e-lev-en pi-pers pip-ing / ten lords a-leap-ing / nine la-dies danc-ing / eight maids a-milk-ing / sev-en swans a-swim-ming / six geese a-lay-ing / five gol-den rings / four _ call-ing birds, three French hens, / two _ tur-tle doves and a par-tridge _ in a pear tree.',
+  housetop:
+    'Up on the house-top _ rein-deer pause, / out jumps good old San-ta Claus. / Down through the chim-ney with lots of toys, / all for the lit-tle ones’ Christ-mas joys. / ' +
+    'Ho, ho, ho! Who would-n’t go? / Ho, ho, ho! Who would-n’t go? _ / Up on the house-top, click, click, click! / Down through the chim-ney with good Saint Nick. / ' +
+    'First comes the stock-ing of lit-tle Nell; / oh, dear San-ta, fill it well! / Give her a dol-ly that laughs and cries, / one that will o-pen and shut her eyes. / ' +
+    'Ho, ho, ho! Who would-n’t go? / Ho, ho, ho! Who would-n’t go? _ / Up on the house-top, click, click, click! / Down through the chim-ney with good Saint Nick. / ' +
+    'Look in the stock-ing of lit-tle Will; / just see what a glo-rious fill! / Here is a ham-mer and lots of tacks, / al-so a ball and a whip that cracks. / ' +
+    'Ho, ho, ho! Who would-n’t go? / Ho, ho, ho! Who would-n’t go? _ / Up on the house-top, click, click, click! / Down through the chim-ney with good Saint Nick.',
+  joy:
+    'Joy to the world! The Lord is come; / let earth re-ceive her King; / let ev-’ry heart pre-pare Him room, / and heav’n and na-ture _ sing, / ' +
+    'and _ heav’n and na-ture _ sing, / and _ heav’n, and heav’n, and _ na- _ ture _ sing. / ' +
+    'Joy to the earth! The Sav-iour reigns; / let men their songs em-ploy; / while fields and floods, rocks, hills and plains / re-peat the sound-ing _ joy, / ' +
+    're- _ peat the sound-ing _ joy, / re- _ peat, re-peat the _ sound- _ ing _ joy. / ' +
+    'No more let sins and sor-rows grow, / nor thorns in-fest the ground; / He comes to make His bless-ings flow / far as the curse is _ found, / ' +
+    'far _ as the curse is _ found, / far _ as, far as, the _ curse _ is _ found. / ' +
+    'He rules the world with truth and grace, / and makes the na-tions prove / the glo-ries of His right-eous-ness, / and won-ders of His _ love, / ' +
+    'and _ won-ders of His _ love, / and _ won-ders, won- _ ders _ of His _ love.',
+  wish:
+    'We wish you a mer-ry Christ-mas, we wish you a mer-ry Christ-mas, / we wish you a mer-ry Christ-mas and a hap-py New Year! / ' +
+    'Good tid-ings we bring to you and your kin; / good tid-ings for Christ-mas and a hap-py New Year! / ' +
+    'Oh, bring us a fig-gy pud-ding, oh, bring us a fig-gy pud-ding, / oh, bring us a fig-gy pud-ding and a cup of good cheer! / ' +
+    'Good tid-ings we bring to you and your kin; / good tid-ings for Christ-mas and a hap-py New Year! / ' +
+    'We won’t go un-til we get some, we won’t go un-til we get some, / we won’t go un-til we get some, so bring some out _ here! / ' +
+    'Good tid-ings we bring to you and your kin; / good tid-ings for Christ-mas and a hap-py New Year! / ' +
+    'We wish you a mer-ry Christ-mas, we wish you a mer-ry Christ-mas, / we wish you a mer-ry Christ-mas and a hap-py New Year! / ' +
+    'Good tid-ings we bring to you and your kin; / good tid-ings for Christ-mas and a hap-py New Year!',
+  silent:
+    'Si- _ lent night, ho- _ ly night, / all is calm, all is bright. / Round yon Vir- _ gin, Mo-ther and Child, / ' +
+    'Ho-ly In-fant so ten-der and mild, / sleep in hea-ven-ly peace, / sleep in hea-ven-ly _ peace. _ / ' +
+    'Si- _ lent night, ho- _ ly night, / shep-herds quake at the sight. / Glo-ries stream _ from hea-ven a-far, / ' +
+    'hea-ven-ly hosts sing Al-le-lu-ia! / Christ the Sa-viour is born, / Christ the Sa-viour is _ born. _ / ' +
+    'Si- _ lent night, ho- _ ly night, / Son of God, love’s pure light. / Ra-diant beams _ from thy ho-ly face, / ' +
+    'with the dawn _ of re-deem-ing grace, / Je-sus, Lord, at thy birth, / Je-sus, Lord, at thy _ birth. _',
+};
+BUILTIN_SONGS.forEach(s => { s.lyrics = BUILTIN_LYRICS[s.id] || ''; });
+
+// ---------- Family songs (made in the editor, saved in this browser) ----------
+// Stored as {id, title, cat, bpm, meter, notes: [[midi|null, beats], …], bars: ['auto' | chord name, …]}.
+const SHARP_NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const midiToken = m => SHARP_NAMES[m % 12] + (Math.floor(m / 12) - 1);
+const validTrack = t => Array.isArray(t) &&
+  t.every(n => Array.isArray(n) && (n[0] === null || (Number.isInteger(n[0]) && n[0] >= 36 && n[0] <= 96)) && n[1] > 0 && n[1] <= 16);
+// Optional fields: left (left-hand notes, same shape as notes; missing = automatic bass notes) and lyrics (text).
+function validCustom(c) {
+  return c && typeof c.title === 'string' && c.title.trim() && [2, 3, 4].includes(c.meter) && Array.isArray(c.notes) && c.notes.length > 0 &&
+    validTrack(c.notes) && (c.left == null || validTrack(c.left)) && (c.lyrics == null || (typeof c.lyrics === 'string' && c.lyrics.length <= 10000));
+}
+const trackText = t => t.map(([m, d]) => (m == null ? 'R' : midiToken(m)) + ':' + d).join(' ');
+function loadCustom() { try { return JSON.parse(localStorage.getItem('pianopal-songs') || '[]').filter(validCustom); } catch (e) { return []; } }
+function saveCustom() { try { localStorage.setItem('pianopal-songs', JSON.stringify(customSongs)); } catch (e) {} }
+
+// Pick a chord for each bar. First guess the song's key from its notes (and its last note),
+// then for each bar choose the chord of that key that covers the most of the bar's melody,
+// favoring the main three chords, keeping the same chord when it still fits,
+// and ending on the home chord. A chord with notes outside the key (like D7 in C)
+// is only allowed when the bar's melody actually uses that note.
+const MAJOR = [0, 2, 4, 5, 7, 9, 11];
+function harmonize(noteList, meter, choices = []) {
+  let t = 0; const evs = [], hist = new Array(12).fill(0);
+  for (const [m, d] of noteList) {
+    if (m != null) { const pc = ((m % 12) + 12) % 12; evs.push({ pc, s: t, e: t + d }); hist[pc] += d; }
+    t += d;
+  }
+  const total = t, bars = Math.max(1, Math.ceil(total / meter - 1e-9));
+  const hsum = hist.reduce((a, b) => a + b, 0) || 1, lastPc = evs.length ? evs[evs.length - 1].pc : 0;
+  let key = 0, keyS = -Infinity;
+  for (let k = 0; k < 12; k++) {
+    const s = MAJOR.reduce((a, i) => a + hist[(k + i) % 12], 0) + 0.5 * hist[k] + (lastPc === k ? 0.3 * hsum : 0);
+    if (s > keyS) { keyS = s; key = k; }
+  }
+  const inKey = new Set(MAJOR.map(i => (key + i) % 12));
+  const primary = new Set([key, (key + 5) % 12, (key + 7) % 12]); // I, IV, V
+  const perBar = [], auto = []; let prev = null;
+  for (let i = 0; i < bars; i++) {
+    const bs = i * meter, be = bs + meter, w = new Array(12).fill(0); let tot = 0;
+    for (const v of evs) {
+      const o = Math.min(be, v.e) - Math.max(bs, v.s);
+      if (o > 0) { const k = o * (Math.abs(v.s - bs) < 1e-9 ? 1.5 : 1); w[v.pc] += k; tot += k; }
+    }
+    let best = prev || ROOT_NAMES[key], bestS = -Infinity;
+    if (tot > 0) for (const name of ALL_CHORDS) {
+      const { root, tones } = chordInfo(name);
+      if (!tones.every(p => inKey.has(p) || w[p] > 0)) continue;
+      let inW = 0; for (const p of tones) inW += w[p];
+      let s = inW - 0.6 * (tot - inW) + tot * (0.3 * hist[root] / hsum + (primary.has(root) && !name.endsWith('m') ? 0.15 : 0));
+      if (!tones.every(p => inKey.has(p))) s -= 0.1 * tot; // borrowed chords only when clearly better
+      s += name.endsWith('7') ? -0.08 * tot : name.endsWith('m') ? -0.02 * tot : 0;
+      if (name === prev) s += 0.1 * tot;
+      if (i === bars - 1 && root === key && !/[m7]$/.test(name)) s += 0.3 * tot;
+      if (s > bestS) { bestS = s; best = name; }
+    }
+    auto.push(best);
+    const pick = choices[i] && choices[i] !== 'auto' ? choices[i] : best;
+    perBar.push(pick); prev = pick;
+  }
+  const parts = [];
+  perBar.forEach((name, i) => {
+    const dur = i === bars - 1 ? total - i * meter : meter;
+    const last = parts[parts.length - 1];
+    if (last && last.name === name) last.dur += dur; else parts.push({ name, dur });
+  });
+  return { str: parts.map(p => `${p.name}:${+p.dur.toFixed(4)}`).join(' '), perBar, auto, bars };
+}
+function songFromCustom(c) {
+  return { id: c.id, cat: c.cat, title: c.title, bpm: c.bpm || 100, meter: c.meter, melody: trackText(c.notes),
+    chords: harmonize(c.notes, c.meter, c.bars).str, left: c.left && c.left.length ? trackText(c.left) : null,
+    lyrics: c.lyrics || '', custom: true };
+}
+let customSongs = loadCustom(), SONGS = [];
+function refreshSongs() { SONGS = BUILTIN_SONGS.concat(customSongs.map(songFromCustom)); }
+refreshSongs();
+
+// How forgiving the listener is. Index into this list is the "Listening" slider.
+const LEVELS = [
+  { name:'Strict', desc:'Only the exact key, played clearly and on time.',
+    gate:.012, stable:2, ratio:1.5, clarity:.7, early:1, window:.35, near:0, sustain:false, anyAttack:false },
+  { name:'Normal', desc:'The right key, with a little extra time to play it.',
+    gate:.008, stable:2, ratio:1.35, clarity:.6, early:2, window:.5, near:0, sustain:false, anyAttack:false },
+  { name:'Relaxed', desc:'Hears quieter notes, counts a note you’re still holding, and accepts the key right next to the right one. Best for laptop and tablet mics.',
+    gate:.005, stable:1, ratio:1.2, clarity:.5, early:2.5, window:.7, near:1, sustain:true, anyAttack:false },
+  // attackAfter: in Learn mode, once the song has waited this long (ms), a key strike whose note the mic
+  // can't read still counts. A note the mic *can* read must still be within two keys of the right one.
+  { name:'Easy', desc:'Accepts keys up to two away from the right one. If the mic hears you play but can’t tell which key, it counts after a short wait. A key far from the right one still doesn’t count.',
+    gate:.0045, stable:1, ratio:1.18, clarity:.45, early:3, window:.85, near:2, sustain:true, anyAttack:false, attackAfter:1200 },
+  { name:'Very relaxed', desc:'Any key you play moves the song along. Good for the youngest players.',
+    gate:.004, stable:1, ratio:1.15, clarity:.45, early:3, window:.9, near:99, sustain:true, anyAttack:true },
+];
+
+// ---------- Settings ----------
+const settings = { offset: -100, echo: true, octave: true, names: true, bandVol: 60, tempo: 80, mode: 'wait',
+  song: 'jingle', band: true, theme: 'christmas', forgive: 2, autoSkip: 0, fullness: 30, hands: 'right', lyrics: true, leftLevel: 1 };
+try { Object.assign(settings, JSON.parse(localStorage.getItem('pianopal') || '{}')); } catch (e) {}
+function save() { try { localStorage.setItem('pianopal', JSON.stringify(settings)); } catch (e) {} }
+const level = () => LEVELS[settings.forgive] || LEVELS[2];
+
+// ---------- Audio output (everything shifted by the tuning offset) ----------
+let ac = null, master, bandBus, noiseBuf;
+function audio() {
+  if (!ac) {
+    ac = new (window.AudioContext || window.webkitAudioContext)();
+    master = ac.createGain(); master.gain.value = 0.8; master.connect(ac.destination);
+    bandBus = ac.createGain(); bandBus.connect(master); setBandVol();
+    noiseBuf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
+    const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  if (ac.state === 'suspended') ac.resume();
+  return ac;
+}
+function setBandVol() { if (bandBus) bandBus.gain.value = settings.band ? (settings.bandVol / 100) * 0.9 : 0; }
+// The core idea: a note named `midi` sounds at standard pitch shifted by the piano's offset.
+const freqOf = midi => 440 * Math.pow(2, (midi - 69 + settings.offset / 100) / 12);
+
+function env(g, t, peak, attack, len) {
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + attack);
+  g.gain.exponentialRampToValueAtTime(0.001, t + len);
+}
+function pianoTone(midi, dest, vel = 0.5, len = 1.4) {
+  const a = audio(), t = a.currentTime, f = freqOf(midi);
+  dest = dest || master;
+  const g = a.createGain(); env(g, t, vel, 0.005, len);
+  const lp = a.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = Math.min(8000, f * 8);
+  [[f, 'triangle', 1], [f * 2, 'sine', 0.35], [f * 3, 'sine', 0.12]].forEach(([fr, type, amp]) => {
+    const o = a.createOscillator(), og = a.createGain(); o.type = type; o.frequency.value = fr; og.gain.value = amp;
+    o.connect(og).connect(lp); o.start(t); o.stop(t + len + 0.05);
+  });
+  lp.connect(g).connect(dest);
+}
+// Band sounds stay below middle C (or are unpitched) so they don't confuse the listener.
+function padChord(name, seconds, vol) {
+  const a = audio(), t = a.currentTime, full = settings.fullness / 100;
+  for (const pc of chordInfo(name).tones) {
+    for (const det of full > 0.5 ? [-6, 6] : [0]) {
+      const o = a.createOscillator(), g = a.createGain(), lp = a.createBiquadFilter();
+      o.type = 'sawtooth'; o.frequency.value = freqOf(48 + pc); o.detune.value = det + (Math.random() - 0.5) * 6;
+      lp.type = 'lowpass'; lp.frequency.value = 800 + full * 500;
+      const pk = 0.045 * vol / (det ? 1.5 : 1);
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(pk, t + 0.08);
+      g.gain.setValueAtTime(pk, t + Math.max(0.1, seconds - 0.15)); g.gain.linearRampToValueAtTime(0, t + seconds + 0.25);
+      o.connect(lp).connect(g).connect(bandBus); o.start(t); o.stop(t + seconds + 0.3);
+    }
+  }
+}
+function bass(midi, seconds, vol) {
+  const a = audio(), t = a.currentTime, o = a.createOscillator(), g = a.createGain();
+  o.type = 'triangle'; o.frequency.value = freqOf(midi);
+  g.gain.setValueAtTime(0.32 * vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + Math.max(0.25, seconds));
+  o.connect(g).connect(bandBus); o.start(t); o.stop(t + seconds + 0.05);
+}
+function pluck(midi, vol) {
+  const a = audio(), t = a.currentTime, o = a.createOscillator(), g = a.createGain(), lp = a.createBiquadFilter();
+  o.type = 'square'; o.frequency.value = freqOf(midi); lp.type = 'lowpass'; lp.frequency.value = 700;
+  env(g, t, 0.07 * vol, 0.004, 0.35);
+  o.connect(lp).connect(g).connect(bandBus); o.start(t); o.stop(t + 0.4);
+}
+function stab(name, vol) {
+  const a = audio(), t = a.currentTime;
+  for (const pc of chordInfo(name).tones) {
+    const o = a.createOscillator(), g = a.createGain(), lp = a.createBiquadFilter();
+    o.type = 'square'; o.frequency.value = freqOf(48 + pc); lp.type = 'lowpass'; lp.frequency.value = 1000;
+    env(g, t, 0.03 * vol, 0.006, 0.22);
+    o.connect(lp).connect(g).connect(bandBus); o.start(t); o.stop(t + 0.25);
+  }
+}
+function noise(type, freq, vol, len, q = 1, dest = bandBus) {
+  const a = audio(), t = a.currentTime, s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
+  s.buffer = noiseBuf; s.loop = true; f.type = type; f.frequency.value = freq; f.Q.value = q;
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + len);
+  s.connect(f).connect(g).connect(dest); s.start(t, Math.random()); s.stop(t + len + 0.02);
+}
+function drum(kind, vol = 1) {
+  const a = audio(), t = a.currentTime;
+  if (kind === 'kick' || kind === 'tom') {
+    const o = a.createOscillator(), g = a.createGain();
+    const [f0, f1, len] = kind === 'kick' ? [130, 45, 0.25] : [220, 110, 0.3];
+    o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + 0.15);
+    g.gain.setValueAtTime((kind === 'kick' ? 0.6 : 0.35) * vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + len);
+    o.connect(g).connect(bandBus); o.start(t); o.stop(t + len + 0.05);
+  }
+  else if (kind === 'snare') noise('bandpass', 1800, 0.28 * vol, 0.16);
+  else if (kind === 'hat') noise('highpass', 7000, 0.12 * vol, 0.05);
+  else if (kind === 'crash') noise('highpass', 5000, 0.18 * vol, 1.4);
+  else if (kind === 'bells') { noise('bandpass', 7500, 0.16 * vol, 0.12, 6); setTimeout(() => noise('bandpass', 9000, 0.1 * vol, 0.1, 6), 25); }
+  else if (kind === 'ohat') noise('highpass', 6500, 0.09 * vol, 0.25);
+  else if (kind === 'gong') {
+    const g = a.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5 * vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.001, t + 3);
+    for (const [f, amp] of [[98, 1], [147, 0.6], [196, 0.5], [262, 0.35], [330, 0.25], [440, 0.15]]) {
+      const o = a.createOscillator(), og = a.createGain(), lfo = a.createOscillator(), lg = a.createGain();
+      o.frequency.value = f * Math.pow(2, settings.offset / 1200); og.gain.value = amp * 0.25;
+      lfo.frequency.value = 3.1; lg.gain.value = f * 0.01; lfo.connect(lg).connect(o.frequency);
+      o.connect(og).connect(g); o.start(t); lfo.start(t); o.stop(t + 3); lfo.stop(t + 3);
+    }
+    g.connect(bandBus); noise('lowpass', 900, 0.15 * vol, 0.15);
+  }
+  else if (kind === 'click') noise('highpass', 7000, 0.5, 0.05, 1, master);
+}
+
+// Band layers fade in as the "fullness" slider goes up. Values are the slider point (0–1) where each layer starts.
+const LAYER_START = { walk: 0.35, hat8: 0.25, arp: 0.2, bells: 0.4, stab: 0.55, crash: 0.65, fill: 0.7 };
+function layerVol(layer) {
+  const L = settings.fullness / 100;
+  if (!layer) return 1;
+  if (layer === 'bassSimple') return L < LAYER_START.walk ? 1 : 0;
+  if (layer === 'bells' && settings.theme !== 'christmas') return 0;
+  const s = LAYER_START[layer];
+  return L >= s ? Math.min(1, 0.55 + (L - s) / 0.35) : 0;
+}
+function fullnessLabel(v) { return v < 20 ? 'Calm' : v < 45 ? 'Light' : v < 70 ? 'Groovy' : 'Full band'; }
+
+// ---------- Song engine ----------
+let song, notes, acc, accIdx, songBeat = -4, countIn = 4, playing = false, waiting = false, finished = false;
+let rightNotes = [], leftNotes = [], lyricLines = [], lyricKey = '';
+let score = 0, streak = 0, wrong = 0, waitStart = 0, lastHitT = 0;
+const flashes = new Map(); // midi -> {color, until}
+const bursts = [];
+
+function buildBand(chords, meter, length, style) {
+  const disco = style === 'disco';
+  const ev = [];
+  const chordAt = b => chords.find(c => b >= c.beat && b < c.beat + c.dur);
+  for (let b = -countIn; b < 0; b++) ev.push({ beat: b, kind: 'click' });
+  for (const c of chords) ev.push({ beat: c.beat, kind: 'pad', name: c.name, dur: c.dur });
+  const walk = { 2: [0, 7], 3: [0, 7, 12], 4: [0, 7, 12, 7] }[meter];
+  for (let b = 0; b < length; b++) {
+    const c = chordAt(b); if (!c) continue;
+    const pos = b % meter, bar = Math.floor(b / meter), { root, tones: pcs } = chordInfo(c.name);
+    // bass: simple (root on strong beats) or walking (every beat)
+    if (disco) {
+      // disco bass: root and octave bouncing in eighths, with a walk-up in the last bar of each 4-bar phrase
+      const low = 33 + (((root - 9) % 12) + 12) % 12, patt = bar % 4 === 3 ? [0, 12, 0, 12, 3, 5, 7, 10] : [0, 12, 0, 12, 0, 12, 7, 10];
+      ev.push({ beat: b, kind: 'bass', midi: low + patt[pos * 2], dur: 0.45 }, { beat: b + 0.5, kind: 'bass', midi: low + patt[pos * 2 + 1], dur: 0.45 });
+    } else {
+      if (pos === 0 || (meter === 4 && pos === 2)) ev.push({ beat: b, kind: 'bass', layer: 'bassSimple', midi: 36 + root + (pos === 2 ? 7 : 0), dur: meter === 3 ? 3 : 2 });
+      ev.push({ beat: b, kind: 'bass', layer: 'walk', midi: 36 + root + walk[pos], dur: 0.9 });
+    }
+    // drums
+    if (disco) { // kick on every beat, snare on 2 and 4, closed hat on the beat, open hat on every "and", gong at bars 1 and 13
+      ev.push({ beat: b, kind: 'kick' }, { beat: b, kind: 'hat' }, { beat: b + 0.5, kind: 'ohat' });
+      if (pos % 2 === 1) ev.push({ beat: b, kind: 'snare' });
+      if (pos === 0 && bar % 12 === 0) ev.push({ beat: b, kind: 'gong' });
+    }
+    else if (meter === 3) { if (pos === 0) ev.push({ beat: b, kind: 'kick' }); else ev.push({ beat: b, kind: 'hat' }); }
+    else { ev.push({ beat: b, kind: pos % 2 === 0 ? 'kick' : 'snare' }); ev.push({ beat: b + 0.5, kind: 'hat' }); }
+    ev.push({ beat: b, kind: 'hat', layer: 'hat8' });
+    if (meter === 3) ev.push({ beat: b + 0.5, kind: 'hat', layer: 'hat8' });
+    // arpeggio in the octave below middle C
+    const tones = pcs.map(pc => 48 + pc).sort((x, y) => x - y);
+    const pattern = [tones[0], tones[1], tones[2], tones[1]];
+    ev.push({ beat: b, kind: 'arp', layer: 'arp', midi: pattern[(pos * 2) % 4] });
+    ev.push({ beat: b + 0.5, kind: 'arp', layer: 'arp', midi: pattern[(pos * 2 + 1) % 4] });
+    // chord stabs: backbeat in 2 and 4, "oom-pah-pah" in 3
+    if ((meter !== 3 && pos % 2 === 1) || (meter === 3 && pos > 0)) ev.push({ beat: b + (meter === 4 ? 0.5 : 0), kind: 'stab', layer: 'stab', name: c.name });
+    // sleigh bells on every eighth (Christmas only)
+    ev.push({ beat: b, kind: 'bells', layer: 'bells' }); ev.push({ beat: b + 0.5, kind: 'bells', layer: 'bells' });
+    // crash at the top of each 4-bar phrase, tom fill at the end of it
+    if (pos === 0 && bar % 4 === 0 && b > 0) ev.push({ beat: b, kind: 'crash', layer: 'crash' });
+    if (pos === meter - 1 && bar % 4 === 3 && b + 1 < length) for (const o of [0, 0.25, 0.5, 0.75]) ev.push({ beat: b + o, kind: 'tom', layer: 'fill' });
+  }
+  return ev.sort((a, b) => a.beat - b.beat);
+}
+
+// Lyrics: one syllable per right-hand note. Words are split into syllables with hyphens ("twin-kle"),
+// "_" holds the previous syllable over one more note, and "/" (or a new line) starts a new lyric line.
+function parseLyrics(text) {
+  const out = []; let lineStart = true;
+  for (const raw of (text || '').replace(/\n/g, ' / ').split(/\s+/)) {
+    if (!raw) continue;
+    if (raw === '/') { lineStart = true; continue; }
+    if (raw === '_') { out.push({ text: '', wordEnd: false, lineStart }); lineStart = false; continue; }
+    const parts = raw.split('-');
+    parts.forEach((p, i) => {
+      if (!p) return;
+      const last = i === parts.length - 1; // "Si-" (hyphen at the end) continues into the next syllable
+      out.push({ text: last ? p : p + '-', wordEnd: last, lineStart }); lineStart = false;
+    });
+  }
+  return out;
+}
+// Group syllables into display lines: at each "/" or new line, and at a word end once a line gets long.
+function buildLyricLines() {
+  lyricLines = []; lyricKey = ''; let cur = null;
+  rightNotes.forEach((n, i) => {
+    if (!n.syl) return;
+    const prev = rightNotes[i - 1]?.syl;
+    if (!cur || n.syl.lineStart || (cur.chars > 56 && prev?.wordEnd)) { cur = { idx: [], chars: 0 }; lyricLines.push(cur); }
+    cur.idx.push(i); cur.chars += n.syl.text.length + 1;
+  });
+}
+
+// The automatic left hand plays each chord's root once per bar, in the octave below middle C.
+function autoLeft(chords, meter) {
+  const out = [];
+  for (const c of chords) {
+    const pc = chordInfo(c.name).root, midi = pc <= 7 ? 48 + pc : 36 + pc;
+    let b = c.beat; const end = c.beat + c.dur;
+    while (b < end - 1e-9) {
+      const e = Math.min(end, (Math.floor(b / meter + 1e-9) + 1) * meter);
+      out.push({ midi, beat: b, dur: e - b }); b = e;
+    }
+  }
+  return out;
+}
+
+// Left-hand levels, following the usual order in piano method books:
+// 1 single bass notes → 2 root + fifth → 3 full chords in "closest position" → 4 broken chords.
+const LEFT_LEVELS = { 1: 'Single notes', 2: 'Root + fifth', 3: 'Full chords', 4: 'Broken chords' };
+// A three-note chord shape near the octave below middle C, picked to move as little as possible from the
+// previous chord (e.g. C = C-E-G, F = C-F-A, G7 = B-F-G). Seventh chords drop their fifth to stay three notes.
+function closeVoicing(name, prev) {
+  const { tones } = chordInfo(name);
+  const pcs = tones.length === 4 ? [tones[1], tones[3], tones[0]] : tones;
+  let best = null, bestS = Infinity;
+  for (let low = 45; low <= 57; low++) {
+    if (!pcs.includes(low % 12)) continue;
+    const v = pcs.map(pc => low + (((pc - low) % 12) + 12) % 12).sort((a, b) => a - b);
+    if (v[v.length - 1] - v[0] > 9) continue;
+    const s = prev ? v.reduce((a, m, i) => a + Math.abs(m - prev[i]), 0) : Math.abs((v[0] + v[v.length - 1]) / 2 - 52);
+    if (s < bestS) { bestS = s; best = v; }
+  }
+  return best;
+}
+// The left-hand part for a level, built from the song's chords. Notes restart at each bar line.
+function leftPart(chords, meter, level) {
+  if (level <= 1) return autoLeft(chords, meter).map(n => ({ ...n, chord: null }));
+  const out = []; let prev = null;
+  const broken = { 2: [0, 2], 3: [0, 1, 2], 4: [0, 1, 2, 1] }[meter];
+  for (const c of chords) {
+    let shape;
+    if (level === 2) { const r = 41 + (((chordInfo(c.name).root - 5) % 12) + 12) % 12; shape = [r, r + 7]; } // root in F2–E3
+    else shape = prev = closeVoicing(c.name, prev);
+    let b = c.beat; const end = c.beat + c.dur;
+    while (b < end - 1e-9) {
+      const e = Math.min(end, (Math.floor(b / meter + 1e-9) + 1) * meter);
+      if (level === 4) {
+        for (let t = b; t < e - 1e-9; t += 1) out.push({ midi: shape[broken[Math.round(t) % meter] ?? 0], beat: t, dur: Math.min(1, e - t), chord: null });
+      } else for (const m of shape) out.push({ midi: m, beat: b, dur: e - b, chord: level === 3 ? c.name : null });
+      b = e;
+    }
+  }
+  return out;
+}
+
+function loadSong(id) {
+  const s = SONGS.find(x => x.id === id) || SONGS[0];
+  const mel = parseSeq(s.melody, (n, beat, dur) => ({ midi: noteToMidi(n), beat, dur, hand: 'R', state: 'todo' }));
+  const ch = parseSeq(s.chords, (n, beat, dur) => ({ name: n, beat, dur }));
+  song = { ...s, length: mel.length };
+  rightNotes = mel.items;
+  const syl = parseLyrics(s.lyrics);
+  rightNotes.forEach((n, i) => { n.syl = syl[i] || null; });
+  buildLyricLines();
+  const useOwn = s.left && settings.leftLevel === 'own';
+  leftNotes = (useOwn ? parseSeq(s.left, (n, beat, dur) => ({ midi: noteToMidi(n), beat, dur })).items
+    : leftPart(ch.items, s.meter, +settings.leftLevel || 1))
+    .map(n => ({ ...n, hand: 'L', state: 'todo' }));
+  buildLeftLevelOptions(s);
+  notes = settings.hands === 'left' ? leftNotes
+    : settings.hands === 'both' ? rightNotes.concat(leftNotes).sort((a, b) => a.beat - b.beat || a.midi - b.midi)
+    : rightNotes;
+  countIn = s.meter === 3 ? 6 : 4;
+  $('editSongBtn').hidden = !s.custom;
+  acc = buildBand(ch.items, s.meter, song.length, s.style);
+  // Practicing the left hand alone: the app plays the melody so you still hear the song.
+  if (settings.hands === 'left') { for (const n of rightNotes) acc.push({ beat: n.beat, kind: 'melody', midi: n.midi, dur: n.dur }); acc.sort((a, b) => a.beat - b.beat); }
+  // Fit the keyboard to the notes being played: at least C4–E5, starting on C or F and ending on E or B.
+  LO = Math.min(60, ...notes.map(n => n.midi)); HI = Math.max(76, ...notes.map(n => n.midi));
+  while (![0, 5].includes(LO % 12)) LO--;
+  while (![4, 11].includes(HI % 12)) HI++;
+  layout();
+  reset();
+}
+function reset() {
+  songBeat = -countIn; accIdx = 0; playing = false; waiting = false; finished = false;
+  score = 0; streak = 0; wrong = 0; waitStart = 0; lyricKey = '';
+  notes.forEach(n => n.state = 'todo');
+  updateHud(); setPlayBtn();
+  showPrompt(song.title, settings.mode === 'listen' ? 'Press Start to listen and watch' : 'Press Start, then play the colored notes as they reach the keys');
+}
+const bps = () => song.bpm * (settings.tempo / 100) / 60;
+
+function fire(ev) {
+  // When the player's left hand is in, it is the bass: the band drops its own bass and chords and keeps the drums.
+  if (settings.hands !== 'right' && ['pad', 'bass', 'arp', 'stab'].includes(ev.kind)) return;
+  const vol = layerVol(ev.layer); if (vol <= 0) return;
+  const sec = (ev.dur || 1) / bps();
+  switch (ev.kind) {
+    case 'click': drum('click'); break;
+    case 'pad': padChord(ev.name, sec, 1); break;
+    case 'bass': bass(ev.midi, sec, vol); break;
+    case 'arp': pluck(ev.midi, vol); break;
+    case 'stab': stab(ev.name, vol); break;
+    case 'melody': pianoTone(ev.midi, master, 0.28, Math.min(1.6, sec + 0.3)); break;
+    default: drum(ev.kind, vol);
+  }
+}
+function firstTodo() { return notes.find(n => n.state === 'todo'); }
+// The notes the song is waiting on: every unplayed note that starts at the same moment (both hands).
+function pendingGroup() {
+  const p = firstTodo();
+  return p ? notes.filter(n => n.state === 'todo' && Math.abs(n.beat - p.beat) < 1e-6) : [];
+}
+const handLabel = n => settings.hands === 'both' ? (n.hand === 'L' ? ' (left)' : ' (right)') : '';
+// "C chord (left) + E (right)", "C + G (left)", or just "E".
+function describeGroup(group) {
+  const parts = [];
+  const left = group.filter(n => n.hand === 'L').sort((a, b) => a.midi - b.midi), right = group.filter(n => n.hand === 'R');
+  if (left.length) {
+    const name = left.length > 2 && left[0].chord ? `${left[0].chord} chord` : left.map(n => noteName(n.midi)).join(' + ');
+    parts.push(name + (settings.hands === 'both' || left.length > 1 ? ' (left)' : ''));
+  }
+  for (const n of right) parts.push(noteName(n.midi) + handLabel(n));
+  return parts.join(' + ');
+}
+
+function step(dt, now) {
+  if (!playing) return;
+  const L = level();
+  let next = songBeat + dt * bps();
+  const group = pendingGroup(), pend = group[0];
+  const wasWaiting = waiting;
+  waiting = false;
+  if (settings.mode === 'wait' && pend && next >= pend.beat) { next = Math.max(songBeat, pend.beat); waiting = true; }
+  songBeat = next;
+  while (accIdx < acc.length && acc[accIdx].beat <= songBeat) { fire(acc[accIdx]); accIdx++; }
+  if (settings.mode === 'listen') {
+    for (const n of notes) if (n.state === 'todo' && n.beat <= songBeat) { n.state = 'hit'; pianoTone(n.midi); flash(n.midi, noteColor(n.midi)); burst(n.midi); }
+  } else if (settings.mode === 'play') {
+    for (const n of notes) if (n.state === 'todo' && n.beat + L.window < songBeat) { n.state = 'miss'; streak = 0; updateHud(); }
+  }
+  if (waiting && pend) {
+    if (!wasWaiting) {
+      waitStart = now;
+      // Forgiving levels: a note the player started just before the song got here still counts.
+      if (L.sustain && heardNow && now - heardNow.t < 200 && heardNow.onsetT > lastHitT) {
+        const n = group.find(g => fit(heardNow.midi, g) < Infinity);
+        if (n) { hit(n, now); return; }
+      }
+    }
+    if (settings.autoSkip && now - waitStart > settings.autoSkip * 1000) { group.forEach(n => n.state = 'miss'); waiting = false; hidePrompt(); return; }
+    showPrompt(`Play ${describeGroup(group)}`, '');
+  } else if (songBeat >= 0) hidePrompt();
+  if (songBeat > song.length + 1.5 && !finished) finish();
+}
+
+// Some levels count a key strike whose note the mic couldn't read.
+function attackCounts() {
+  const L = level();
+  return L.anyAttack || (L.attackAfter && waiting && performance.now() - waitStart > L.attackAfter);
+}
+// How well a played note fits a song note: 0 = the exact key, bigger = looser, Infinity = doesn't count.
+function fit(played, n) {
+  const L = level();
+  if (played == null) return attackCounts() ? 50 : Infinity;
+  const d = Math.abs(played - n.midi);
+  if (d <= L.near) return d;
+  if (settings.octave) {
+    const pc = ((played - n.midi) % 12 + 12) % 12, pd = Math.min(pc, 12 - pc);
+    // Low left-hand notes are often heard an octave off, so they count within one octave only.
+    if (pd <= L.near && (n.hand === 'R' || d <= 12 + L.near)) return 20 + pd;
+  }
+  return Infinity;
+}
+function hit(n, now) {
+  n.state = 'hit'; streak++; score += 10 + Math.min(streak, 10) * 2; lastHitT = now;
+  flash(n.midi, '#4be08f'); burst(n.midi); hidePrompt(); updateHud();
+}
+// Notes the player could be playing right now.
+function candidates() {
+  const L = level();
+  if (settings.mode === 'wait') { const g = pendingGroup(); return g.length && g[0].beat - songBeat <= L.early ? g : []; }
+  return notes.filter(n => n.state === 'todo' && Math.abs(n.beat - songBeat) <= L.window);
+}
+// A note was played (from the piano via the mic, or a tap). `midi` is already corrected for tuning; null = unclear pitch.
+function onNotePlayed(midi, fromTap) {
+  const now = performance.now();
+  // While the song editor is open, notes heard from the piano are written into the song instead.
+  if (editorOpen()) { if (!fromTap && midi != null && $('edListen').checked && !hearTimers.length) edAddNote(midi); return; }
+  if (fromTap) pianoTone(midi);
+  if (!playing || settings.mode === 'listen') { if (midi != null) flash(midi, noteColor(midi)); return; }
+  const cands = candidates();
+  // A key strike the mic couldn't read (Easy / Very relaxed) counts for everything the song is waiting on, chords included.
+  if (midi == null && settings.mode === 'wait' && cands.length && attackCounts()) { cands.forEach(n => hit(n, now)); return; }
+  let target = null, best = Infinity;
+  for (const n of cands) {
+    const f = fit(midi, n) + Math.abs(n.beat - songBeat) * 0.1;
+    if (f < best) { best = f; target = n; }
+  }
+  if (target) { hit(target, now); completeChords(now); }
+  else if (midi != null) {
+    const near = notes.some(n => n.state === 'todo' && Math.abs(n.beat - songBeat) <= 1.2);
+    if (near) { wrong++; streak = 0; flash(midi, '#ff5050'); } else flash(midi, noteColor(midi));
+    updateHud();
+  }
+}
+function flash(midi, color) { flashes.set(midi, { color, until: performance.now() + 350 }); }
+function burst(midi) {
+  const k = keyOf(midi); if (!k) return;
+  const x = k.x + k.w / 2, y = H - kbH;
+  for (let i = 0; i < 14; i++) {
+    const a = -Math.PI * Math.random();
+    bursts.push({ x, y, vx: Math.cos(a) * (40 + Math.random() * 90), vy: Math.sin(a) * (60 + Math.random() * 120), life: 1 });
+  }
+}
+
+function finish() {
+  finished = true; playing = false; setPlayBtn();
+  const hits = notes.filter(n => n.state === 'hit').length, total = notes.length;
+  const miss = notes.filter(n => n.state === 'miss').length;
+  if (settings.mode === 'listen') { showPrompt('That’s how it goes!', 'Now try it in Learn mode'); return; }
+  const accPct = hits / Math.max(1, total + wrong * 0.5);
+  const stars = accPct > 0.9 ? 3 : accPct > 0.7 ? 2 : accPct > 0.4 ? 1 : 0;
+  document.getElementById('resStars').textContent = '★'.repeat(stars) + '☆'.repeat(3 - stars);
+  document.getElementById('resTitle').textContent = ['Keep practicing!', 'Good start!', 'Nice playing!', 'Amazing!'][stars];
+  document.getElementById('resHit').textContent = hits;
+  document.getElementById('resMiss').textContent = miss;
+  document.getElementById('resWrong').textContent = wrong;
+  document.getElementById('resultDlg').showModal();
+}
+
+// ---------- Listening (mic → pitch → note name, corrected for tuning) ----------
+let micStream = null, analyser = null, micBuf = null, micState = 'off', lowAnalyser = null, lowSpec = null;
+let lastEmit = null, rmsSlow = 0, onsetAge = 99, lastOnsetT = 0, emittedSinceOnset = true;
+let stableMidi = null, stableCount = 0, tapMuteUntil = 0, heardNow = null;
+
+async function startMic() {
+  const a = audio();
+  if (micStream) micStream.getTracks().forEach(t => t.stop());
+  try {
+    micStream = await navigator.mediaDevices.getUserMedia({ audio: {
+      echoCancellation: settings.echo, noiseSuppression: false, autoGainControl: false } });
+  } catch (e) {
+    micState = 'denied'; setMicBtn();
+    alert('Piano Pal could not use the microphone. Allow microphone access for this page in your browser settings, then try again.');
+    return false;
+  }
+  const src = a.createMediaStreamSource(micStream);
+  analyser = a.createAnalyser(); analyser.fftSize = 2048;
+  src.connect(analyser);
+  micBuf = new Float32Array(analyser.fftSize);
+  // A long, fine-grained spectrum for hearing low left-hand notes underneath the melody.
+  lowAnalyser = a.createAnalyser(); lowAnalyser.fftSize = 16384; lowAnalyser.smoothingTimeConstant = 0;
+  src.connect(lowAnalyser);
+  lowSpec = new Float32Array(lowAnalyser.frequencyBinCount);
+  micState = 'on'; setMicBtn();
+  document.getElementById('heardPill').hidden = false;
+  return true;
+}
+
+// McLeod-style normalized autocorrelation pitch detector. Returns {rms, freq} (freq 0 = no clear pitch).
+function detectPitch(buf, sr, clarity = 0.6, gate = 0.008) {
+  const n = buf.length; let rms = 0;
+  for (let i = 0; i < n; i++) rms += buf[i] * buf[i];
+  rms = Math.sqrt(rms / n);
+  if (rms < gate) return { rms, freq: 0 };
+  const maxLag = Math.min(Math.floor(sr / 65), n >> 1), W = n - maxLag; // down to about C2, for the left hand
+  const nsdf = new Float32Array(maxLag + 1);
+  for (let lag = 1; lag <= maxLag; lag++) {
+    let acf = 0, m = 0;
+    for (let i = 0; i < W; i++) { const a = buf[i], b = buf[i + lag]; acf += a * b; m += a * a + b * b; }
+    nsdf[lag] = m > 0 ? 2 * acf / m : 0;
+  }
+  let lag = 1; while (lag < maxLag && nsdf[lag] > 0) lag++; // skip the zero-lag lobe
+  const peaks = []; let max = 0;
+  for (; lag < maxLag; lag++) {
+    if (nsdf[lag] > 0 && nsdf[lag] > nsdf[lag - 1] && nsdf[lag] >= nsdf[lag + 1]) {
+      peaks.push(lag); if (nsdf[lag] > max) max = nsdf[lag];
+    }
+  }
+  if (max < clarity) return { rms, freq: 0 };
+  const p = peaks.find(l => nsdf[l] >= 0.88 * max);
+  const y0 = nsdf[p - 1], y1 = nsdf[p], y2 = nsdf[p + 1];
+  const shift = (y0 - y2) / (2 * (y0 - 2 * y1 + y2)) || 0;
+  const freq = sr / (p + shift);
+  return { rms, freq: freq > 60 && freq < 2000 ? freq : 0 };
+}
+
+// Is this note sounding right now? Compares the spectrum at the note's own pitch (and its octave)
+// with the bins around it. This lets the app hear a left-hand note under a right-hand note,
+// which the single-note pitch reader above can't do.
+function notePresent(spec, sr, fftSize, midi) {
+  const binHz = sr / fftSize;
+  const none = { peak: -200, rise: 0 };
+  const at = f => {
+    const b = Math.round(f / binHz);
+    if (b < 14 || b + 14 >= spec.length) return none;
+    let p = b; for (let i = b - 1; i <= b + 1; i++) if (spec[i] > spec[p]) p = i;
+    // It must be a real peak, not the slope of the key next door, and within 45 cents of this key.
+    if (spec[p] < spec[p - 1] || spec[p] < spec[p + 1]) return none;
+    const y0 = spec[p - 1], y1 = spec[p], y2 = spec[p + 1];
+    const fp = (p + ((y0 - y2) / (2 * (y0 - 2 * y1 + y2)) || 0)) * binHz;
+    if (Math.abs(1200 * Math.log2(fp / f)) > 45) return none;
+    let sum = 0, cnt = 0; for (let i = b - 12; i <= b + 12; i++) if (Math.abs(i - b) >= 4) { sum += spec[i]; cnt++; }
+    return { peak: y1, rise: y1 - sum / cnt };
+  };
+  const f = freqOf(midi), h1 = at(f), h2 = at(2 * f);
+  if (Math.max(h1.peak, h2.peak) < -80) return false;
+  return h1.rise > 15 || (h2.rise > 15 && h1.rise > 6);
+}
+// Shortly after each key strike, check whether the left-hand notes the song wants are sounding.
+function checkLeftHand(now) {
+  const want = candidates().filter(n => n.hand === 'L' && n.state === 'todo');
+  if (!want.length) return;
+  lowAnalyser.getFloatFrequencyData(lowSpec);
+  for (const n of want) if (notePresent(lowSpec, ac.sampleRate, lowAnalyser.fftSize, n.midi)) hit(n, now);
+  completeChords(now);
+}
+// From Relaxed up, a left-hand chord counts once the mic has heard two of its three notes,
+// since a quiet middle note is easy to miss.
+function completeChords(now) {
+  if (settings.forgive < 2) return;
+  const byBeat = new Map();
+  for (const n of candidates().concat(notes.filter(n => n.state === 'hit' && Math.abs(n.beat - songBeat) <= 1.5)))
+    if (n.hand === 'L') { const k = n.beat.toFixed(3); if (!byBeat.has(k)) byBeat.set(k, new Set()); byBeat.get(k).add(n); }
+  for (const set of byBeat.values()) {
+    const all = [...set], heard = all.filter(n => n.state === 'hit').length;
+    if (all.length >= 3 && heard >= Math.ceil(all.length * 2 / 3)) all.filter(n => n.state === 'todo').forEach(n => hit(n, now));
+  }
+}
+
+let calib = null; // {cents: []}
+let frameFlip = false;
+function pollMic(now) {
+  if (micState !== 'on' || !analyser) return;
+  frameFlip = !frameFlip; if (frameFlip) return; // analyse every other frame
+  const L = level();
+  analyser.getFloatTimeDomainData(micBuf);
+  const { rms, freq } = detectPitch(micBuf, ac.sampleRate, calib ? 0.6 : L.clarity, L.gate);
+  document.getElementById('levelBar').style.width = Math.min(100, Math.sqrt(rms / 0.15) * 100) + '%';
+
+  // Onset = the sound suddenly got louder (a new key strike, even of the same note).
+  if (rms > L.gate && rms > rmsSlow * L.ratio) { onsetAge = 0; lastOnsetT = now; emittedSinceOnset = false; } else onsetAge++;
+  rmsSlow = rmsSlow * 0.75 + rms * 0.25;
+  const heard = document.getElementById('heardNote'), dot = document.getElementById('meterDot');
+  if (rms < L.gate) { lastEmit = null; stableMidi = null; heardNow = null; heard.textContent = '–'; }
+
+  // The spectrum window is long, so look a little after the strike (about 70–270 ms).
+  if (lowAnalyser && playing && !calib && settings.hands !== 'right' && onsetAge >= 2 && onsetAge <= 8 && now > tapMuteUntil) checkLeftHand(now);
+
+  if (!freq) {
+    // Easy and Very relaxed: a clear strike whose pitch we can't read can still count, once the pitch reader has had a chance.
+    if (onsetAge === 3 && !emittedSinceOnset && now > tapMuteUntil && attackCounts()) { emittedSinceOnset = true; onNotePlayed(null, false); }
+    return;
+  }
+  if (calib) { calib.cents.push(1200 * Math.log2(freq / 261.6256)); return; }
+
+  // Shift what we hear by the piano's offset so a flat "C" key still counts as C.
+  const exact = 69 + 12 * Math.log2(freq / 440) - settings.offset / 100;
+  const midi = Math.round(exact), cents = Math.round((exact - midi) * 100);
+  heard.textContent = noteName(midi); dot.style.left = `calc(${50 + cents}% - 2px)`;
+  heardNow = { midi, t: now, onsetT: lastOnsetT };
+
+  if (midi === stableMidi) stableCount++; else { stableMidi = midi; stableCount = 1; }
+  if (stableCount >= L.stable && now > tapMuteUntil) {
+    if (midi !== lastEmit || (onsetAge <= 6 && !emittedSinceOnset)) {
+      lastEmit = midi; emittedSinceOnset = true;
+      onNotePlayed(midi, false);
+    }
+  }
+}
+
+async function runCalibration() {
+  const msg = document.getElementById('calibMsg'), btn = document.getElementById('calibBtn');
+  if (micState !== 'on' && !(await startMic())) return;
+  btn.disabled = true; msg.textContent = 'Listening… play middle C now';
+  calib = { cents: [] };
+  const started = performance.now();
+  await new Promise(res => {
+    const iv = setInterval(() => {
+      const n = calib.cents.length;
+      msg.textContent = `Listening… (${Math.min(100, Math.round(n / 30 * 100))}%)`;
+      if (n >= 30 || performance.now() - started > 12000) { clearInterval(iv); res(); }
+    }, 200);
+  });
+  // Fold every reading to the nearest C (any octave), then take the median.
+  const folded = calib.cents.map(c => { let r = ((c % 1200) + 1200) % 1200; return r >= 600 ? r - 1200 : r; }).sort((a, b) => a - b);
+  calib = null; btn.disabled = false;
+  if (folded.length < 10) { msg.textContent = 'I couldn’t hear enough. Play a bit louder and closer to the device, then try again.'; return; }
+  const med = Math.round(folded[folded.length >> 1]);
+  if (med < -200 || med > 100) { msg.textContent = `That was ${med}¢ from C, which is farther than expected. Make sure you’re playing middle C and try again.`; return; }
+  setOffset(med);
+  const desc = Math.abs(med) < 15 ? 'very close to standard' : Math.abs(med + 100) < 20 ? 'about a half step low' : med < 0 ? `${-med} cents flat` : `${med} cents sharp`;
+  msg.textContent = `Done! Your piano is ${desc}. Tuning set to ${fmtCents(med)}.`;
+}
+
+// ---------- Drawing ----------
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+let W = 0, H = 0, kbH = 0, keys = [], pal = {};
+const snow = Array.from({ length: 34 }, () => ({ x: Math.random(), y: Math.random(), r: 0.6 + Math.random() * 1.6, s: 0.02 + Math.random() * 0.04, p: Math.random() * 6 }));
+// Snow piled on the garland above the keys: a height (px) per column, starting as a light dusting
+// and slowly growing where flakes land, up to a small cap so it never hides the notes.
+const DRIFT_COLS = 96, DRIFT_MAX = 9;
+const drift = Array.from({ length: DRIFT_COLS }, (_, i) => 2 + 1.2 * Math.sin(i * 0.7) + Math.random() * 1.2);
+function landFlake(x) {
+  const c = Math.min(DRIFT_COLS - 1, Math.max(0, Math.floor(x * DRIFT_COLS)));
+  drift[c] = Math.min(DRIFT_MAX, drift[c] + 0.4);
+  for (const n of [c - 1, c + 1]) if (n >= 0 && n < DRIFT_COLS) drift[n] = Math.min(DRIFT_MAX, drift[n] + 0.18);
+}
+function drawDrift(base) {
+  ctx.save();
+  ctx.fillStyle = 'rgba(246,250,255,.93)'; ctx.shadowColor = 'rgba(160,200,255,.6)'; ctx.shadowBlur = 4;
+  ctx.beginPath(); ctx.moveTo(0, base);
+  let px = 0, py = base - drift[0];
+  ctx.lineTo(px, py);
+  for (let i = 1; i < DRIFT_COLS; i++) {
+    const x = ((i + 0.5) / DRIFT_COLS) * W, y = base - drift[i];
+    ctx.quadraticCurveTo(px, py, (px + x) / 2, (py + y) / 2); px = x; py = y;
+  }
+  ctx.lineTo(W, py); ctx.lineTo(W, base); ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+function readPalette() {
+  const cs = getComputedStyle(document.documentElement), v = n => cs.getPropertyValue(n).trim();
+  pal = { stage: v('--stage'), top: v('--stage-top'), line: v('--stage-line'), hit: v('--hitline'), sparkle: v('--sparkle') };
+}
+function layout() {
+  const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  W = r.width; H = r.height; cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  kbH = Math.max(90, Math.min(190, H * 0.3));
+  const whites = []; for (let m = LO; m <= HI; m++) if (!isBlack(m)) whites.push(m);
+  const ww = W / whites.length, bw = ww * 0.6;
+  keys = [];
+  whites.forEach((m, i) => keys.push({ midi: m, x: i * ww, w: ww, black: false }));
+  for (let m = LO; m <= HI; m++) if (isBlack(m)) {
+    const left = keys.find(k => k.midi === m - 1);
+    keys.push({ midi: m, x: left.x + ww - bw / 2, w: bw, black: true });
+  }
+}
+const keyOf = m => keys.find(k => k.midi === m);
+function roundRect(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, r) : ctx.rect(x, y, w, h); }
+
+// ---------- Christmas decorations (drawn on the stage canvas) ----------
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const BULB_COLORS = ['#ff4d4d', '#ffd23f', '#4fd16b', '#4fb8ff', '#ff8ad8'];
+// Ornament spots on the tree as fractions (y from top of the branches, x across the width there), fixed so they don't jump.
+const ORNAMENTS = Array.from({ length: 18 }, (_, i) => {
+  const y = 0.12 + (i / 18) * 0.84;
+  return { y, x: (((i * 0.618) % 1) - 0.5) * 1.7 * y, c: BULB_COLORS[i % BULB_COLORS.length], p: i * 1.7 };
+});
+const twinkle = (now, phase, speed = 400) => reduceMotion ? 1 : 0.55 + 0.45 * Math.sin(now / speed + phase);
+
+function drawStar(x, y, r) {
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.45 : r;
+    ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+  }
+  ctx.closePath(); ctx.fill();
+}
+// A decorated tree standing on the hit line at the right of the stage. Notes fall in front of it.
+function drawTree(stageH, now) {
+  const h = Math.min(stageH * 0.5, 240), w = h * 0.72;
+  const cx = W - w / 2 - Math.max(16, W * 0.03), base = stageH - 3, top = base - h;
+  const yA = top + h * 0.08, yB = base - h * 0.1;
+  ctx.save(); ctx.globalAlpha = 0.9;
+  // presents and trunk
+  ctx.fillStyle = '#6b4226'; ctx.fillRect(cx - w * 0.07, yB - 2, w * 0.14, base - yB + 2);
+  const gift = (x, gw, gh, col) => {
+    ctx.fillStyle = col; ctx.fillRect(x, base - gh, gw, gh);
+    ctx.fillStyle = '#f2c14e'; ctx.fillRect(x + gw / 2 - 2, base - gh, 4, gh); ctx.fillRect(x, base - gh * 0.6, gw, 3);
+  };
+  gift(cx - w * 0.48, w * 0.22, h * 0.1, '#c62f3a');
+  gift(cx + w * 0.22, w * 0.18, h * 0.08, '#2f6fd6');
+  // three tiers of branches, each a triangle with a softly curved hem
+  const grad = ctx.createLinearGradient(0, yA, 0, yB);
+  grad.addColorStop(0, '#2c9a52'); grad.addColorStop(1, '#125c2f');
+  ctx.fillStyle = grad;
+  for (const [t0, t1, wf] of [[0.5, 1, 1], [0.24, 0.74, 0.8], [0, 0.48, 0.58]]) {
+    const yt = yA + (yB - yA) * t0, yb = yA + (yB - yA) * t1, hw = (w / 2) * wf;
+    ctx.beginPath(); ctx.moveTo(cx, yt); ctx.lineTo(cx + hw, yb);
+    ctx.quadraticCurveTo(cx, yb + h * 0.06, cx - hw, yb); ctx.closePath(); ctx.fill();
+  }
+  // ornaments
+  for (const o of ORNAMENTS) {
+    const x = cx + o.x * (w / 2), y = yA + (yB - yA) * o.y;
+    ctx.globalAlpha = 0.9 * twinkle(now, o.p, 600);
+    ctx.fillStyle = o.c; ctx.shadowColor = o.c; ctx.shadowBlur = 8;
+    ctx.beginPath(); ctx.arc(x, y, Math.max(2.5, h * 0.018), 0, Math.PI * 2); ctx.fill();
+  }
+  // star on top
+  ctx.globalAlpha = 1; ctx.fillStyle = '#ffd84d'; ctx.shadowColor = '#ffd84d'; ctx.shadowBlur = 10 + 8 * twinkle(now, 0, 500);
+  drawStar(cx, yA, Math.max(8, h * 0.07));
+  ctx.restore();
+}
+// Strings of colored bulbs draped in swags across the top of the stage.
+function drawLights(now) {
+  const swags = Math.max(2, Math.round(W / 260)), sw = W / swags, y0 = 4, sag = 24;
+  const per = Math.max(4, Math.round(sw / 44));
+  ctx.save();
+  ctx.strokeStyle = 'rgba(120,160,130,.55)'; ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  for (let i = 0; i < swags; i++) { ctx.moveTo(i * sw, y0); ctx.quadraticCurveTo(i * sw + sw / 2, y0 + sag * 2, (i + 1) * sw, y0); }
+  ctx.stroke();
+  for (let i = 0; i < swags; i++) {
+    for (let j = 0; j < per; j++) {
+      const t = (j + 0.5) / per, u = 1 - t;
+      const x = u * u * (i * sw) + 2 * u * t * (i * sw + sw / 2) + t * t * ((i + 1) * sw);
+      const y = u * u * y0 + 2 * u * t * (y0 + sag * 2) + t * t * y0;
+      const k = i * per + j, col = BULB_COLORS[k % BULB_COLORS.length], a = twinkle(now, k * 1.9);
+      ctx.globalAlpha = 1; ctx.shadowBlur = 0; ctx.fillStyle = '#2a3a2f'; ctx.fillRect(x - 2.5, y - 1, 5, 5); // socket
+      ctx.globalAlpha = 0.45 + 0.55 * a; ctx.fillStyle = col; ctx.shadowColor = col; ctx.shadowBlur = 14 * a;
+      ctx.beginPath(); ctx.ellipse(x, y + 9, 4.5, 6.5, 0, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+let lastDraw = performance.now();
+function draw(now) {
+  const dt = Math.min(0.05, (now - lastDraw) / 1000); lastDraw = now;
+  const stageH = H - kbH, ppb = stageH / 4.5, xmas = settings.theme === 'christmas';
+  const grad = ctx.createLinearGradient(0, 0, 0, stageH);
+  grad.addColorStop(0, pal.stage); grad.addColorStop(1, pal.top);
+  ctx.fillStyle = grad; ctx.fillRect(0, 0, W, stageH);
+
+  if (xmas) {
+    ctx.fillStyle = 'rgba(255,255,255,.5)';
+    for (const f of snow) {
+      f.y += f.s * dt; if (f.y > 1) { landFlake(f.x); f.y = -0.02; f.x = Math.random(); }
+      const x = (f.x + Math.sin(now / 1500 + f.p) * 0.01) * W;
+      ctx.beginPath(); ctx.arc(x, f.y * stageH, f.r, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  if (xmas) drawTree(stageH, now);
+
+  // beat lines (bar lines brighter)
+  ctx.strokeStyle = pal.line; ctx.lineWidth = 1;
+  const meter = song.meter || 4;
+  for (let b = Math.ceil(songBeat); b < songBeat + 5; b++) {
+    const y = stageH - (b - songBeat) * ppb; if (y < 0) continue;
+    ctx.globalAlpha = ((b % meter) + meter) % meter === 0 ? 1 : 0.4; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+
+  // falling notes
+  const pend = settings.mode === 'wait' && waiting ? new Set(pendingGroup()) : new Set();
+  ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, stageH); ctx.clip();
+  for (const n of notes) {
+    const yb = stageH - (n.beat - songBeat) * ppb, yt = yb - n.dur * ppb + 4;
+    if (yt > stageH || yb < 0) continue;
+    const k = keyOf(n.midi); if (!k) continue;
+    const pad = k.black ? 2 : Math.max(3, k.w * 0.12);
+    const x = k.x + pad, w = k.w - pad * 2;
+    ctx.globalAlpha = n.state === 'hit' ? 0.3 : n.state === 'miss' ? 0.25 : 1;
+    ctx.fillStyle = n.state === 'miss' ? '#7a7f99' : noteColor(n.midi);
+    if (pend.has(n)) { ctx.shadowColor = noteColor(n.midi); ctx.shadowBlur = 18 + 8 * Math.sin(now / 150); }
+    roundRect(x, yt, w, yb - yt, Math.min(10, w / 3)); ctx.fill();
+    ctx.shadowBlur = 0;
+    if (n.hand === 'L') { // left-hand notes get a white outline and an "L" so the two hands are easy to tell apart
+      ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.lineWidth = 2.5;
+      roundRect(x + 1.5, yt + 1.5, w - 3, yb - yt - 3, Math.min(9, w / 3)); ctx.stroke();
+      if (yb - yt > 40) { ctx.fillStyle = 'rgba(20,20,40,.85)'; ctx.font = '700 11px Fredoka, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillText('L', x + w / 2, yt + 5); }
+    } else if (xmas && n.state === 'todo') { // a little gold ornament cap on each note
+      ctx.fillStyle = pal.sparkle; roundRect(x + w / 2 - Math.min(8, w / 4), yt - 3, Math.min(16, w / 2), 5, 2); ctx.fill();
+    }
+    if (settings.names && yb - yt > 22) {
+      ctx.fillStyle = 'rgba(20,20,40,.85)'; ctx.font = `600 ${Math.min(18, w * 0.45)}px Fredoka, sans-serif`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.fillText(noteName(n.midi), x + w / 2, yb - 5);
+    }
+    if (settings.lyrics && n.syl?.text && n.hand === 'R') { // the word for this note, beside it
+      ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.font = '600 13px "Atkinson Hyperlegible", sans-serif';
+      ctx.textAlign = 'left'; ctx.textBaseline = 'bottom'; ctx.fillText(n.syl.text, x + w + 4, yb - 3);
+    }
+  }
+  ctx.globalAlpha = 1; ctx.restore();
+
+  if (xmas) drawLights(now);
+
+  // hit line (a garland with gold lights in the Christmas theme)
+  ctx.fillStyle = pal.hit; ctx.fillRect(0, stageH - 3, W, 4);
+  if (xmas) {
+    for (let x = 12; x < W; x += 28) {
+      ctx.globalAlpha = 0.6 + 0.4 * Math.sin(now / 300 + x); ctx.fillStyle = pal.sparkle;
+      ctx.beginPath(); ctx.arc(x, stageH - 1, 3, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    drawDrift(stageH - 2);
+  }
+
+  // keyboard
+  ctx.fillStyle = '#0d0d12'; ctx.fillRect(0, stageH, W, kbH);
+  const upcoming = new Set();
+  for (const n of notes) if (n.state === 'todo' && n.beat - songBeat < 1 && n.beat - songBeat > -0.5) upcoming.add(n.midi);
+  for (const black of [false, true]) {
+    for (const k of keys) {
+      if (k.black !== black) continue;
+      const h = black ? kbH * 0.62 : kbH;
+      const fl = flashes.get(k.midi), on = fl && fl.until > now;
+      ctx.fillStyle = on ? fl.color : black ? '#1a1a22' : '#fbfbfd';
+      roundRect(k.x + 1, stageH + 1, k.w - 2, h - 3, black ? 4 : 6); ctx.fill();
+      if (!on && upcoming.has(k.midi)) {
+        ctx.fillStyle = noteColor(k.midi); ctx.globalAlpha = 0.45;
+        roundRect(k.x + 1, stageH + 1, k.w - 2, h - 3, black ? 4 : 6); ctx.fill(); ctx.globalAlpha = 1;
+      }
+      if (settings.names && !black) {
+        ctx.fillStyle = noteColor(k.midi);
+        ctx.beginPath(); ctx.arc(k.x + k.w / 2, stageH + h - 20, Math.min(12, k.w * 0.28), 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#1b1b2b'; ctx.font = `700 ${Math.min(14, k.w * 0.32)}px Fredoka, sans-serif`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(noteName(k.midi), k.x + k.w / 2, stageH + h - 19);
+      }
+    }
+  }
+
+  // sparkles from hit notes
+  ctx.fillStyle = pal.sparkle;
+  for (let i = bursts.length - 1; i >= 0; i--) {
+    const p = bursts[i];
+    p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 220 * dt; p.life -= dt * 1.6;
+    if (p.life <= 0) { bursts.splice(i, 1); continue; }
+    ctx.globalAlpha = p.life; ctx.beginPath(); ctx.arc(p.x, p.y, 2.5, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+// ---------- Input on the drawn keyboard ----------
+function keyAt(x, y) {
+  const stageH = H - kbH; if (y < stageH) return null;
+  if (y < stageH + kbH * 0.62) { const b = keys.find(k => k.black && x >= k.x && x <= k.x + k.w); if (b) return b.midi; }
+  const w = keys.find(k => !k.black && x >= k.x && x <= k.x + k.w); return w ? w.midi : null;
+}
+cv.addEventListener('pointerdown', e => {
+  const r = cv.getBoundingClientRect(), m = keyAt(e.clientX - r.left, e.clientY - r.top);
+  if (m != null) { tapMuteUntil = performance.now() + 350; onNotePlayed(m, true); }
+});
+const KEYMAP = { a:60, w:61, s:62, e:63, d:64, f:65, t:66, g:67, y:68, h:69, u:70, j:71, k:72, o:73, l:74, p:75, ';':76 };
+window.addEventListener('keydown', e => {
+  if (editorOpen() && !e.repeat && !e.metaKey && !e.ctrlKey && !['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName)) {
+    const m = KEYMAP[e.key.toLowerCase()];
+    if (m != null) { pianoTone(m); edAddNote(m); }
+    if (e.key === 'Backspace') { e.preventDefault(); edDeleteNote(); }
+    return;
+  }
+  if (e.repeat || e.metaKey || e.ctrlKey || document.querySelector('dialog[open]')) return;
+  if (['INPUT', 'SELECT'].includes(document.activeElement?.tagName) && e.key !== ' ') return;
+  const m = KEYMAP[e.key.toLowerCase()];
+  if (m != null) { tapMuteUntil = performance.now() + 350; onNotePlayed(m, true); }
+  if (e.key === ' ') { e.preventDefault(); togglePlay(); }
+});
+
+// ---------- UI wiring ----------
+const $ = id => document.getElementById(id);
+const fmtCents = c => (c > 0 ? '+' : c < 0 ? '−' : '') + Math.abs(c) + '¢';
+function tuneLabel() {
+  const c = settings.offset;
+  if (c === 0) return 'standard';
+  if (c === -100) return 'half step down';
+  return fmtCents(c);
+}
+function setOffset(c) {
+  settings.offset = c; save();
+  $('offset').value = c; $('offsetVal').textContent = fmtCents(c);
+  const a = (440 * Math.pow(2, c / 1200)).toFixed(1);
+  $('aRef').textContent = `A = ${a} Hz`;
+  $('tuneChip').textContent = `Tuning: ${tuneLabel()}`;
+  $('tuneFoot').textContent = `Sounds and listening are tuned to your piano (A = ${a} Hz).`;
+}
+function setForgive(i) {
+  settings.forgive = i; save();
+  $('forgive').value = i; $('forgiveName').textContent = LEVELS[i].name; $('forgiveDesc').textContent = LEVELS[i].desc;
+}
+function setFullness(v) {
+  settings.fullness = v; save();
+  $('fullness').value = v; $('fullVal').textContent = fullnessLabel(v);
+}
+function updateHud() { $('score').textContent = score; $('streak').textContent = streak; }
+// Song progress: how much of the song has gone by (the count-in counts as 0%).
+let lastPct = -1;
+function updateProgress() {
+  const pct = song ? Math.round(Math.min(1, Math.max(0, songBeat / song.length)) * 100) : 0;
+  if (pct === lastPct) return;
+  lastPct = pct;
+  $('progBar').style.width = pct + '%'; $('progPct').textContent = pct + '%';
+}
+// Sing-along words: the current line with sung words lit up, and the next line below it.
+function updateLyrics() {
+  const box = $('lyrics');
+  if (!settings.lyrics || !lyricLines.length) { box.hidden = true; lyricKey = ''; return; }
+  let cur = rightNotes.findIndex(n => n.beat + n.dur > songBeat + 1e-6);
+  if (cur < 0) cur = rightNotes.length;
+  let li = lyricLines.findIndex(l => l.idx[l.idx.length - 1] >= cur);
+  if (li < 0) li = lyricLines.length - 1;
+  const key = li + ':' + cur;
+  if (key === lyricKey) return;
+  lyricKey = key; box.hidden = false;
+  const lc = $('lyCur'); lc.replaceChildren();
+  for (const i of lyricLines[li].idx) {
+    const s = rightNotes[i].syl; if (!s.text) continue;
+    const sp = document.createElement('span'); sp.textContent = s.text.replace(/-$/, '');
+    if (i < cur) sp.className = 'sung'; else if (i === cur) sp.className = 'now';
+    lc.append(sp); if (s.wordEnd) lc.append(' ');
+  }
+  const nl = lyricLines[li + 1];
+  $('lyNext').textContent = nl ? nl.idx.map(i => rightNotes[i].syl).filter(s => s.text).map(s => s.wordEnd ? s.text + ' ' : s.text.replace(/-$/, '')).join('').trim() : '';
+}
+function showPrompt(t, s) { const p = $('prompt'); p.hidden = false; p.replaceChildren(t); if (s) { const sm = document.createElement('small'); sm.textContent = s; p.append(sm); } }
+function hidePrompt() { $('prompt').hidden = true; }
+function setPlayBtn() { $('playBtn').textContent = playing ? '❚❚ Pause' : (songBeat > -countIn && !finished ? '▶ Resume' : '▶ Start'); }
+function setMicBtn() {
+  $('micBtn').textContent = micState === 'on' ? '🎤 Listening' : micState === 'denied' ? '🎤 Mic blocked' : '🎤 Turn on listening';
+  $('micBtn').classList.toggle('primary', micState === 'on');
+}
+function togglePlay() {
+  audio();
+  if (finished) reset();
+  playing = !playing; setPlayBtn();
+  if (playing && songBeat < 0) showPrompt('Get ready…', '');
+}
+function buildSongList() {
+  const sel = $('songSel'), th = THEMES[settings.theme];
+  sel.replaceChildren();
+  const groups = [
+    [th.group, SONGS.filter(s => s.cat === th.cat && !s.custom)],
+    [`Our ${th.label} songs`, SONGS.filter(s => s.cat === th.cat && s.custom)],
+    ['More songs', SONGS.filter(s => s.cat !== th.cat)],
+  ];
+  for (const [label, list] of groups) {
+    if (!list.length) continue;
+    const g = document.createElement('optgroup'); g.label = label;
+    for (const s of list) { const o = document.createElement('option'); o.value = s.id; o.textContent = s.title; g.append(o); }
+    sel.append(g);
+  }
+  sel.value = settings.song;
+}
+function applyTheme(changed) {
+  document.documentElement.dataset.skin = settings.theme;
+  readPalette();
+  buildSongList();
+  if (changed) {
+    const first = SONGS.find(s => s.cat === THEMES[settings.theme].cat);
+    if (first && SONGS.find(s => s.id === settings.song)?.cat !== first.cat) { settings.song = first.id; $('songSel').value = first.id; save(); loadSong(first.id); }
+  }
+}
+
+for (const [id, t] of Object.entries(THEMES)) { const o = document.createElement('option'); o.value = id; o.textContent = `Theme: ${t.label}`; $('themeSel').append(o); }
+$('themeSel').value = settings.theme;
+$('themeSel').onchange = e => { settings.theme = e.target.value; save(); applyTheme(true); };
+$('songSel').onchange = e => { settings.song = e.target.value; save(); loadSong(settings.song); };
+document.querySelectorAll('.seg button').forEach(b => {
+  b.setAttribute('aria-pressed', b.dataset.mode === settings.mode);
+  b.onclick = () => {
+    settings.mode = b.dataset.mode; save();
+    document.querySelectorAll('.seg button').forEach(x => x.setAttribute('aria-pressed', x === b));
+    reset();
+  };
+});
+$('tempo').value = settings.tempo; $('tempoVal').textContent = settings.tempo + '%';
+$('tempo').oninput = e => { settings.tempo = +e.target.value; $('tempoVal').textContent = settings.tempo + '%'; save(); };
+$('bandOn').checked = settings.band;
+$('bandOn').onchange = e => { settings.band = e.target.checked; setBandVol(); save(); };
+$('fullness').oninput = e => setFullness(+e.target.value);
+$('playBtn').onclick = togglePlay;
+$('restartBtn').onclick = () => reset();
+$('micBtn').onclick = () => { if (micState !== 'on') startMic(); };
+$('settingsBtn').onclick = $('tuneChip').onclick = () => $('settingsDlg').showModal();
+$('closeSettings').onclick = () => $('settingsDlg').close();
+$('offset').oninput = e => setOffset(+e.target.value);
+document.querySelectorAll('[data-preset]').forEach(b => b.onclick = () => { setOffset(+b.dataset.preset); pianoTone(69, master, 0.4); });
+$('calibBtn').onclick = runCalibration;
+$('forgive').oninput = e => setForgive(+e.target.value);
+$('autoSkip').value = settings.autoSkip; $('autoSkip').onchange = e => { settings.autoSkip = +e.target.value; save(); };
+$('optEcho').checked = settings.echo; $('optEcho').onchange = e => { settings.echo = e.target.checked; save(); if (micState === 'on') startMic(); };
+$('optOctave').checked = settings.octave; $('optOctave').onchange = e => { settings.octave = e.target.checked; save(); };
+$('optNames').checked = settings.names; $('optNames').onchange = e => { settings.names = e.target.checked; save(); };
+$('optLyrics').checked = settings.lyrics; $('optLyrics').onchange = e => { settings.lyrics = e.target.checked; save(); };
+if (!['right', 'left', 'both'].includes(settings.hands)) settings.hands = 'right';
+$('handsSel').value = settings.hands;
+$('handsSel').onchange = e => { settings.hands = e.target.value; save(); loadSong(settings.song); };
+$('leftLevelSel').onchange = e => { settings.leftLevel = e.target.value === 'own' ? 'own' : +e.target.value; save(); loadSong(settings.song); };
+// The left-hand level menu shows only when the left hand is playing; songs with a written left part offer it too.
+function buildLeftLevelOptions(s) {
+  const sel = $('leftLevelSel');
+  sel.hidden = settings.hands === 'right';
+  sel.replaceChildren();
+  for (const [v, label] of Object.entries(LEFT_LEVELS)) { const o = document.createElement('option'); o.value = v; o.textContent = `Left hand ${v}: ${label}`; sel.append(o); }
+  if (s.left) { const o = document.createElement('option'); o.value = 'own'; o.textContent = 'Left hand: our written part'; sel.append(o); }
+  sel.value = settings.leftLevel === 'own' && !s.left ? '1' : String(settings.leftLevel);
+}
+$('bandVol').value = settings.bandVol; $('bandVol').oninput = e => { settings.bandVol = +e.target.value; setBandVol(); save(); };
+$('resClose').onclick = () => $('resultDlg').close();
+$('resAgain').onclick = () => { $('resultDlg').close(); reset(); togglePlay(); };
+
+// ---------- Song editor ----------
+const ED_LENGTHS = [[4, 'Whole'], [2, 'Half'], [1, 'Quarter'], [0.5, 'Eighth'], [0.25, '16th']];
+const LEN_NAMES = { 6: 'dotted whole', 4: 'whole', 3: 'dotted half', 2: 'half', 1.5: 'dotted quarter', 1: 'quarter',
+  0.75: 'dotted 8th', 0.5: '8th', 0.375: 'dotted 16th', 0.25: '16th' };
+// The editor holds two tracks (R and L); `ed.notes` is whichever hand is being written.
+const ed = { id: null, tracks: { R: [], L: [] }, hand: 'R', sel: -1, base: 1, dotted: false, bars: [], deleteArmed: false,
+  get notes() { return this.tracks[this.hand]; }, set notes(v) { this.tracks[this.hand] = v; } };
+function edSetHand(h) {
+  ed.hand = h; ed.sel = ed.notes.length - 1;
+  document.querySelectorAll('#edHands button').forEach(b => b.setAttribute('aria-pressed', b.dataset.hand === h));
+  renderEditor();
+}
+// Fill the left hand with the automatic bass notes (each chord's root, once per bar) so it can be edited.
+function edFillAutoLeft() {
+  const meter = +$('edMeter').value;
+  const chords = parseSeq(harmonize(ed.tracks.R, meter, ed.bars).str, (n, beat, dur) => ({ name: n, beat, dur })).items;
+  ed.tracks.L = autoLeft(chords, meter).map(n => [n.midi, n.dur]);
+  ed.sel = ed.tracks.L.length - 1; renderEditor();
+}
+let hearTimers = [];
+const editorOpen = () => $('editorDlg').open;
+const edLen = () => ed.base * (ed.dotted ? 1.5 : 1);
+const octaveName = m => noteName(m) + (Math.floor(m / 12) - 1);
+
+function buildEditorKeyboard() {
+  const kb = $('edKb'); let x = 0;
+  for (let m = 48; m <= 84; m++) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.setAttribute('aria-label', octaveName(m));
+    if (isBlack(m)) { b.className = 'b'; b.style.left = (x - 12) + 'px'; }
+    else {
+      b.className = 'w' + (m % 12 === 0 ? ' c' : ''); b.style.left = x + 'px';
+      b.textContent = m % 12 === 0 ? octaveName(m) : noteName(m); x += 36;
+    }
+    const press = () => { tapMuteUntil = performance.now() + 400; pianoTone(m); edAddNote(m); };
+    b.addEventListener('pointerdown', e => { e.preventDefault(); press(); });
+    b.addEventListener('click', e => { if (e.detail === 0) press(); }); // keyboard activation
+    kb.append(b);
+  }
+  kb.style.width = x + 'px';
+}
+function buildLengthButtons() {
+  for (const [beats, label] of ED_LENGTHS) {
+    const b = document.createElement('button'); b.type = 'button'; b.dataset.beats = beats;
+    b.append(label); const sm = document.createElement('small'); sm.textContent = beats < 1 ? `${beats * 4}/4` : beats; b.append(sm);
+    b.onclick = () => { ed.base = beats; edApplyLength(); };
+    $('edLens').append(b);
+  }
+}
+function edApplyLength() {
+  if (ed.sel >= 0 && ed.notes[ed.sel]) ed.notes[ed.sel][1] = edLen();
+  renderEditor();
+}
+function edAddNote(m) {
+  ed.notes.splice(ed.sel + 1, 0, [m, edLen()]); ed.sel++;
+  renderEditor();
+}
+function edDeleteNote() {
+  if (ed.sel < 0 || !ed.notes.length) return;
+  ed.notes.splice(ed.sel, 1); ed.sel = Math.min(ed.sel, ed.notes.length) - 1;
+  if (ed.sel < 0 && ed.notes.length) ed.sel = 0;
+  renderEditor();
+}
+function renderEditor() {
+  const meter = +$('edMeter').value, box = $('edNotes');
+  document.querySelectorAll('#edLens button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.beats === ed.base));
+  $('edDotted').checked = ed.dotted;
+  box.replaceChildren();
+  $('edHandMsg').textContent = ed.hand === 'L'
+    ? (ed.tracks.L.length ? 'Your own left-hand part.' : 'No left-hand part written, so Piano Pal plays simple bass notes from the chords.')
+    : '';
+  if (!ed.notes.length) {
+    const e = document.createElement('span'); e.className = 'ed-empty';
+    if (ed.hand === 'L') {
+      e.textContent = 'Tap keys to write your own left hand, or ';
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = 'start from the simple bass notes';
+      b.onclick = edFillAutoLeft; e.append(b);
+    } else e.textContent = 'No notes yet. Tap a key above to add the first note.';
+    box.append(e);
+  }
+  let t = 0, barEl = null, barIdx = -1;
+  ed.notes.forEach(([m, d], i) => {
+    const bi = Math.floor(t / meter + 1e-9);
+    if (bi !== barIdx) {
+      barIdx = bi; barEl = document.createElement('div'); barEl.className = 'ed-bar';
+      const lab = document.createElement('span'); lab.textContent = bi + 1; barEl.append(lab); box.append(barEl);
+    }
+    const c = document.createElement('button'); c.type = 'button';
+    c.className = 'chip' + (m == null ? ' rest' : ''); c.setAttribute('aria-pressed', i === ed.sel);
+    if (m != null) { const dot = document.createElement('i'); dot.style.background = noteColor(m); c.append(dot, octaveName(m)); }
+    else c.append('rest');
+    const sm = document.createElement('small'); sm.textContent = LEN_NAMES[d] || `${d} beats`; c.append(sm);
+    c.onclick = () => { ed.sel = i; renderEditor(); };
+    barEl.append(c); t += d;
+  });
+  box.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest' });
+
+  // Chords always follow the right hand (the melody).
+  const h = harmonize(ed.tracks.R, meter, ed.bars);
+  $('edCount').textContent = ed.notes.length ? `${ed.hand === 'L' ? 'Left hand: ' : ''}${ed.notes.length} notes · ${Math.ceil(t / meter - 1e-9)} bars · ${+t.toFixed(3)} beats` : '';
+  edLyricsCount();
+  const chords = $('edChords'); chords.replaceChildren();
+  if (ed.tracks.R.length) for (let i = 0; i < h.bars; i++) {
+    const lab = document.createElement('label'); lab.append(`Bar ${i + 1}`);
+    const sel = document.createElement('select');
+    const auto = document.createElement('option'); auto.value = 'auto'; auto.textContent = `Auto (${h.auto[i]})`; sel.append(auto);
+    for (const name of ALL_CHORDS) { const o = document.createElement('option'); o.value = o.textContent = name; sel.append(o); }
+    sel.value = ed.bars[i] || 'auto';
+    sel.onchange = () => { ed.bars[i] = sel.value; renderEditor(); };
+    lab.append(sel); chords.append(lab);
+  }
+  if (document.activeElement !== $('edText')) $('edText').value = trackText(ed.notes);
+}
+// Tell the writer whether the words line up with the right-hand notes.
+function edLyricsCount() {
+  const syl = parseLyrics($('edLyrics').value).length, n = ed.tracks.R.filter(x => x[0] != null).length, msg = $('edLyricsMsg');
+  msg.classList.toggle('err', syl > n);
+  msg.textContent = !syl ? '' : syl === n ? `${syl} syllables for ${n} notes. They line up.`
+    : syl < n ? `${syl} syllables for ${n} notes. ${n - syl === 1 ? 'The last note has' : `The last ${n - syl} notes have`} no words yet.`
+    : `${syl} syllables but only ${n} notes. ${syl - n === 1 ? 'The last syllable' : `The last ${syl - n} syllables`} won’t show. Check for a missing hyphen or an extra word.`;
+}
+function parseNoteText(str) {
+  const out = [];
+  for (const tok of str.trim().split(/[\s,]+/).filter(Boolean)) {
+    const [n, d = '1'] = tok.split(':'), dur = parseFloat(d);
+    if (!(dur > 0 && dur <= 16)) throw new Error(`“${tok}” needs a length in beats, like ${n}:1.`);
+    if (/^r$/i.test(n)) { out.push([null, dur]); continue; }
+    const m = /^([A-Ga-g])(#|b)?(\d)$/.exec(n);
+    if (!m) throw new Error(`I don’t recognize “${tok}”. Use a letter, an optional # or b, and an octave number, like C#4:1.`);
+    const midi = noteToMidi(m[1].toUpperCase() + (m[2] || '') + m[3]);
+    if (midi < 36 || midi > 96) throw new Error(`“${tok}” is outside the piano range this app uses (C2 to C7).`);
+    out.push([midi, dur]);
+  }
+  return out;
+}
+function stopHear() { hearTimers.forEach(clearTimeout); hearTimers = []; $('edHear').textContent = '▶ Hear it'; }
+function openEditor(c) {
+  if (playing) togglePlay();
+  ed.id = c ? c.id : null;
+  ed.tracks = { R: c ? c.notes.map(n => [...n]) : [], L: c && c.left ? c.left.map(n => [...n]) : [] };
+  ed.bars = c ? [...(c.bars || [])] : [];
+  ed.deleteArmed = false;
+  $('edLyrics').value = c ? c.lyrics || '' : '';
+  document.querySelectorAll('#edHands button').forEach(b => b.setAttribute('aria-pressed', b.dataset.hand === 'R'));
+  ed.hand = 'R'; ed.sel = ed.notes.length - 1;
+  $('edHeading').textContent = c ? 'Edit song' : 'Add a song';
+  $('edTitle').value = c ? c.title : '';
+  $('edCat').value = c ? c.cat : THEMES[settings.theme].cat;
+  $('edMeter').value = c ? c.meter : 4;
+  $('edBpm').value = c ? c.bpm : 100;
+  $('edDeleteSong').hidden = !c; $('edDeleteSong').textContent = 'Delete song';
+  for (const id of ['edErr', 'edTextMsg', 'edShareMsg']) $(id).textContent = '';
+  $('edShare').value = '';
+  $('editorDlg').showModal();
+  renderEditor();
+  $('edKbWrap').scrollLeft = 7 * 36 - $('edKbWrap').clientWidth / 3; // middle C a third of the way in
+}
+function addImportedSongs(list) {
+  const cats = Object.values(THEMES).map(t => t.cat);
+  let added = 0;
+  for (const raw of list) {
+    if (!validCustom(raw)) continue;
+    const rec = { id: typeof raw.id === 'string' && raw.id.startsWith('my-') ? raw.id : 'my-' + Date.now().toString(36) + added,
+      title: raw.title.trim().slice(0, 80), cat: cats.includes(raw.cat) ? raw.cat : 'christmas',
+      bpm: Math.min(200, Math.max(40, +raw.bpm || 100)), meter: raw.meter, notes: raw.notes.map(([m, d]) => [m, d]),
+      bars: Array.isArray(raw.bars) ? raw.bars.map(b => ALL_CHORDS.includes(b) ? b : 'auto') : [],
+      left: raw.left && raw.left.length ? raw.left.map(([m, d]) => [m, d]) : null, lyrics: raw.lyrics || '' };
+    const i = customSongs.findIndex(s => s.id === rec.id);
+    if (i >= 0) customSongs[i] = rec; else customSongs.push(rec);
+    added++;
+  }
+  saveCustom(); refreshSongs(); buildSongList();
+  return added;
+}
+
+for (const t of Object.values(THEMES)) { const o = document.createElement('option'); o.value = t.cat; o.textContent = t.label; $('edCat').append(o); }
+buildEditorKeyboard();
+buildLengthButtons();
+$('addSongBtn').onclick = () => openEditor(null);
+$('editSongBtn').onclick = () => openEditor(customSongs.find(c => c.id === settings.song));
+$('edDotted').onchange = e => { ed.dotted = e.target.checked; edApplyLength(); };
+$('edRest').onclick = () => { ed.notes.splice(ed.sel + 1, 0, [null, edLen()]); ed.sel++; renderEditor(); };
+$('edDelete').onclick = edDeleteNote;
+$('edMeter').onchange = renderEditor;
+$('edLyrics').oninput = edLyricsCount;
+document.querySelectorAll('#edHands button').forEach(b => b.onclick = () => edSetHand(b.dataset.hand));
+$('edTextApply').onclick = () => {
+  try { ed.notes = parseNoteText($('edText').value); ed.sel = ed.notes.length - 1; $('edTextMsg').textContent = `Loaded ${ed.notes.length} notes.`; renderEditor(); }
+  catch (err) { $('edTextMsg').textContent = err.message; }
+};
+$('edHear').onclick = () => {
+  if (hearTimers.length) { stopHear(); return; }
+  audio();
+  // Play both hands together; the hand being edited follows along with the selection.
+  const spb = 60 / Math.min(200, Math.max(40, +$('edBpm').value || 100)); let end = 0;
+  for (const hand of ['R', 'L']) {
+    let t = 0;
+    ed.tracks[hand].forEach(([m, d], i) => {
+      hearTimers.push(setTimeout(() => {
+        if (m != null) pianoTone(m, master, hand === 'L' ? 0.4 : 0.5, Math.min(1.6, d * spb + 0.3));
+        if (hand === ed.hand) { ed.sel = i; renderEditor(); }
+      }, t * 1000));
+      t += d * spb;
+    });
+    end = Math.max(end, t);
+  }
+  hearTimers.push(setTimeout(stopHear, end * 1000 + 300));
+  $('edHear').textContent = '■ Stop';
+};
+$('edCancel').onclick = () => $('editorDlg').close();
+$('editorDlg').addEventListener('close', stopHear);
+$('edSave').onclick = () => {
+  const title = $('edTitle').value.trim(), meter = +$('edMeter').value;
+  if (!title) { $('edErr').textContent = 'Give the song a name.'; $('edTitle').focus(); return; }
+  if (!ed.tracks.R.some(n => n[0] != null)) { $('edErr').textContent = 'Add at least one right-hand note.'; return; }
+  const bars = harmonize(ed.tracks.R, meter, ed.bars).bars;
+  const rec = { id: ed.id || 'my-' + Date.now().toString(36), title, cat: $('edCat').value, meter,
+    bpm: Math.min(200, Math.max(40, +$('edBpm').value || 100)), notes: ed.tracks.R.map(n => [...n]),
+    left: ed.tracks.L.some(n => n[0] != null) ? ed.tracks.L.map(n => [...n]) : null,
+    lyrics: $('edLyrics').value.trim(),
+    bars: Array.from({ length: bars }, (_, i) => ed.bars[i] || 'auto') };
+  const i = customSongs.findIndex(s => s.id === rec.id);
+  if (i >= 0) customSongs[i] = rec; else customSongs.push(rec);
+  saveCustom(); refreshSongs();
+  settings.song = rec.id; save(); buildSongList(); loadSong(rec.id);
+  $('editorDlg').close();
+};
+$('edDeleteSong').onclick = () => {
+  if (!ed.deleteArmed) { ed.deleteArmed = true; $('edDeleteSong').textContent = 'Tap again to delete'; return; }
+  customSongs = customSongs.filter(s => s.id !== ed.id); saveCustom(); refreshSongs();
+  settings.song = (SONGS.find(s => s.cat === THEMES[settings.theme].cat) || SONGS[0]).id; save();
+  buildSongList(); loadSong(settings.song);
+  $('editorDlg').close();
+};
+$('edCopy').onclick = () => {
+  const text = JSON.stringify({ pianoPalSongs: 1, songs: customSongs });
+  $('edShare').value = text;
+  if (!customSongs.length) { $('edShareMsg').textContent = 'You haven’t saved any songs yet.'; return; }
+  const fallback = () => { $('edShare').select(); $('edShareMsg').textContent = 'Text selected. Copy it with Ctrl+C or ⌘C.'; };
+  try { navigator.clipboard.writeText(text).then(() => $('edShareMsg').textContent = `Copied ${customSongs.length} songs.`, fallback); } catch (e) { fallback(); }
+};
+$('edImport').onclick = () => {
+  let data;
+  try { data = JSON.parse($('edShare').value); } catch (e) { $('edShareMsg').textContent = 'That text isn’t a Piano Pal song list. Paste the whole text you copied.'; return; }
+  const n = addImportedSongs(Array.isArray(data) ? data : data.songs || []);
+  $('edShareMsg').textContent = n ? `Added ${n} song${n > 1 ? 's' : ''}.` : 'No songs found in that text.';
+};
+
+// ---------- Install as an app (home screen, works offline) ----------
+const isStandalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+let installPrompt = null;
+if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+// Chrome, Edge and Android offer their own install prompt; iPhone and iPad need the Share menu, so we explain it.
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; if (!isStandalone) $('installBtn').hidden = false; });
+window.addEventListener('appinstalled', () => { installPrompt = null; $('installBtn').hidden = true; });
+if (!isStandalone && isIOS) $('installBtn').hidden = false;
+$('installBtn').onclick = async () => {
+  if (installPrompt) { installPrompt.prompt(); await installPrompt.userChoice; installPrompt = null; $('installBtn').hidden = true; return; }
+  $('installHow').textContent = isIOS
+    ? 'Tap the Share button (the square with an arrow pointing up), then tap “Add to Home Screen”.'
+    : 'Open your browser’s menu and choose “Install Piano Pal” or “Add to Home screen”.';
+  $('installDlg').showModal();
+};
+$('installClose').onclick = () => $('installDlg').close();
+
+window.addEventListener('resize', layout);
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', readPalette);
+setOffset(settings.offset);
+setForgive(settings.forgive);
+setFullness(settings.fullness);
+applyTheme(false);
+loadSong(settings.song);
+let lastT = performance.now();
+function frame(t) {
+  const dt = Math.min(0.1, (t - lastT) / 1000); lastT = t;
+  step(dt, t); pollMic(t); draw(t); updateLyrics(); updateProgress();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+// Exposed for testing in the browser console.
+window.PianoPal = { detectPitch, notePresent, parseLyrics, onNotePlayed, harmonize, settings, ed, get rightNotes() { return rightNotes; }, get SONGS() { return SONGS; }, get notes() { return notes; }, get beat() { return songBeat; }, get acc() { return acc; } };
+</script>
+</body>
+</html>
