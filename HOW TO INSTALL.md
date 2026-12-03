@@ -20,6 +20,19 @@ The site updates by itself about a minute later.
 Once installed it opens full screen and works without the internet.
 The first time someone taps **Turn on listening**, the device asks for permission to use the microphone. Tap **Allow**.
 
+## Adding songs from sheet music you own
+
+1. Get the song as a **MusicXML** file (`.musicxml`, `.mxl` or `.xml`):
+   - **From a store:** some sheet music stores offer a MusicXML download along with the PDF. Check the song's page before buying.
+   - **From a PDF you bought:** MuseScore (free) can turn a PDF into an editable score (on musescore.com, use the PDF import). Check it against the PDF for mistakes, then **File → Export → MusicXML**.
+   - **MuseScore (free):** open or write the song, then **File → Export → MusicXML**.
+   - Finale, Sibelius, Dorico and most other notation apps can also export MusicXML.
+2. In Piano Pal, tap **＋ Add a song**, then **📄 Import a sheet music file**, and pick the file.
+3. Piano Pal fills in the melody, the left hand, the words and the chords. Press **▶ Hear it** to check it, fix anything that's off, then **Save song**.
+
+The file is read on your device and never uploaded, and the song is saved only on that device, not on GitHub.
+Repeats and 1st/2nd endings are written out automatically. D.S., D.C. and Coda jumps aren't followed, so add those bars by hand if you want them.
+
 ## Good to know
 
 - Each device keeps its own settings and its own added songs. Use **Add a song → Move songs to another device** to copy songs between devices.

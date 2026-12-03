@@ -180,6 +180,8 @@ details { margin-top: 12px; }
 details summary { cursor: pointer; font-weight: 700; }
 .ed-text { font: 13px/1.4 ui-monospace, Menlo, monospace; min-height: 80px; resize: vertical; margin-top: 8px; }
 .ed-msg { font-size: 13px; color: var(--muted); min-height: 1.2em; }
+.ed-import { display: grid; gap: 6px; padding: 10px 12px; border: 1px dashed var(--border); border-radius: 12px; margin: 4px 0 6px; }
+.ed-import button { justify-self: start; }
 .ed-msg.err { color: #d64545; }
 .ed-foot { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px; }
 button.danger { color: #d64545; }
@@ -321,6 +323,12 @@ button.danger { color: #d64545; }
 <dialog id="editorDlg">
   <h2 id="edHeading">Add a song</h2>
   <p>Copy a song from your sheet music: pick a note length, then tap the keys (or play your piano with listening on). To fix a note, tap it below, then tap a new length or Delete.</p>
+  <div class="ed-import">
+    <button id="edFileBtn" type="button">📄 Import a sheet music file</button>
+    <input id="edFile" type="file" accept=".musicxml,.mxl,.xml,application/vnd.recordare.musicxml+xml,application/vnd.recordare.musicxml" hidden>
+    <div class="ed-msg">Have the song as a MusicXML file (<code>.musicxml</code>, <code>.mxl</code> or <code>.xml</code>)? MuseScore and most notation apps can save one, and some sheet music stores sell it. Piano Pal fills in the notes, left hand, words and chords for you. The file stays on this device.</div>
+    <div class="ed-msg" id="edFileMsg" role="status"></div>
+  </div>
   <div class="ed-grid">
     <label>Song name<input id="edTitle" placeholder="e.g. Up on the House Top" autocomplete="off"></label>
     <label>Theme<select id="edCat"></select></label>
@@ -1977,6 +1985,256 @@ $('edImport').onclick = () => {
   const n = addImportedSongs(Array.isArray(data) ? data : data.songs || []);
   $('edShareMsg').textContent = n ? `Added ${n} song${n > 1 ? 's' : ''}.` : 'No songs found in that text.';
 };
+
+// ---------- Import a sheet music file (MusicXML) ----------
+// Reads a .musicxml / .xml file, or a compressed .mxl, from sheet music the family bought or made
+// (Musicnotes, MuseScore, Finale, Sibelius and Dorico can all save MusicXML). Everything happens in this
+// browser: the file is never uploaded. The result fills the editor so it can be checked before saving.
+async function unzipMxl(buf) {
+  const u8 = new Uint8Array(buf), dv = new DataView(buf);
+  let eocd = -1;
+  for (let i = u8.length - 22; i >= Math.max(0, u8.length - 65557); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw new Error('That .mxl file looks damaged.');
+  const count = dv.getUint16(eocd + 10, true); let p = dv.getUint32(eocd + 16, true);
+  const files = {};
+  for (let k = 0; k < count; k++) {
+    const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true);
+    const nlen = dv.getUint16(p + 28, true), xlen = dv.getUint16(p + 30, true), clen = dv.getUint16(p + 32, true);
+    const local = dv.getUint32(p + 42, true), name = new TextDecoder().decode(u8.subarray(p + 46, p + 46 + nlen));
+    files[name] = { method, csize, local };
+    p += 46 + nlen + xlen + clen;
+  }
+  const read = async name => {
+    const f = files[name]; if (!f) return null;
+    const start = f.local + 30 + dv.getUint16(f.local + 26, true) + dv.getUint16(f.local + 28, true);
+    const data = u8.subarray(start, start + f.csize);
+    if (f.method === 0) return new TextDecoder().decode(data);
+    if (f.method !== 8 || typeof DecompressionStream === 'undefined') throw new Error('This browser can’t open .mxl files. Save the song as uncompressed MusicXML (.musicxml) instead.');
+    const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    return await new Response(stream).text();
+  };
+  const container = await read('META-INF/container.xml');
+  let root = container && (/full-path="([^"]+)"/.exec(container) || [])[1];
+  if (!root) root = Object.keys(files).find(n => !n.startsWith('META-INF') && /\.(xml|musicxml)$/i.test(n));
+  const xml = root && await read(root);
+  if (!xml) throw new Error('No music found inside that .mxl file.');
+  return xml;
+}
+
+const STEP_PC = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+const KIND_SUFFIX = k => /^(minor|minor-sixth|minor-seventh|minor-ninth|minor-11th|minor-13th|minor-major|diminished|half-diminished)/.test(k) ? 'm'
+  : /^(dominant|7|9|11|13)/.test(k) ? '7' : '';
+const childText = (el, sel) => { const c = el && el.querySelector(sel); return c ? c.textContent.trim() : ''; };
+
+function parseMusicXML(text, fileName) {
+  const doc = new DOMParser().parseFromString(text, 'application/xml');
+  if (doc.querySelector('parsererror')) throw new Error('That file isn’t readable sheet music. Choose a MusicXML file (.musicxml, .mxl or .xml).');
+  if (doc.querySelector('score-timewise')) throw new Error('That file uses an unusual MusicXML layout (timewise). Save it again as standard MusicXML.');
+  const parts = [...doc.querySelectorAll('score-partwise > part')];
+  if (!parts.length) throw new Error('No notes found in that file.');
+  const title = childText(doc, 'work > work-title') || childText(doc, 'movement-title') || fileName.replace(/\.(musicxml|mxl|xml)$/i, '');
+  const notes = []; // {part, staff, voice, start (quarters, in the measure), dur, midi|null, tieStop, tieStart, lyrics: {num: {text, syl}}, chord}
+  const measures = []; // per measure index (from the first part): {len, nominal, repeatStart, repeatEnd, times, endings, newSystem, harmonies: [{at, name}]}
+  let tempo = 0, timeSig = null, jumps = false, curEnding = null;
+  parts.forEach((part, pi) => {
+    let div = 1, transpose = 0, nominal = 4;
+    [...part.children].filter(m => m.tagName === 'measure').forEach((m, mi) => {
+      const info = measures[mi] || (measures[mi] = { len: 0, nominal: 4, repeatStart: false, repeatEnd: false, times: 2, endings: [], newSystem: false, harmonies: [] });
+      let pos = 0, maxPos = 0, lastStart = 0;
+      if (pi === 0) info.endings = curEnding || [];
+      for (const el of m.children) {
+        const tag = el.tagName;
+        if (tag === 'attributes') {
+          const d = childText(el, 'divisions'); if (d) div = +d || 1;
+          const b = childText(el, 'time > beats'), bt = childText(el, 'time > beat-type');
+          if (b && bt) { nominal = (parseInt(b) * 4) / +bt; if (!timeSig) timeSig = { beats: parseInt(b), type: +bt }; }
+          const ch = childText(el, 'transpose > chromatic'), oc = childText(el, 'transpose > octave-change');
+          if (ch || oc) transpose = (+ch || 0) + 12 * (+oc || 0);
+        } else if (tag === 'backup') { pos -= (+childText(el, 'duration') || 0) / div; }
+        else if (tag === 'forward') { pos += (+childText(el, 'duration') || 0) / div; }
+        else if (tag === 'direction' || tag === 'sound') {
+          const snd = tag === 'sound' ? el : el.querySelector('sound');
+          if (snd) {
+            if (!tempo && snd.getAttribute('tempo')) tempo = +snd.getAttribute('tempo');
+            if (['dalsegno', 'dacapo', 'tocoda'].some(a => snd.hasAttribute(a))) jumps = true;
+          }
+          if (!tempo) { const pm = childText(el, 'metronome > per-minute'), unit = childText(el, 'metronome > beat-unit');
+            if (pm) tempo = +pm * ({ half: 2, eighth: 0.5, quarter: 1 }[unit] || 1) * (el.querySelector('metronome > beat-unit-dot') ? 1.5 : 1); }
+          if (/D\.?\s*[SC]\.?|coda/i.test(childText(el, 'words'))) jumps = true;
+        } else if (tag === 'harmony') {
+          if (pi > 0 && info.harmonyPart != null && info.harmonyPart !== pi) continue; // chord symbols from one part only
+          info.harmonyPart = pi;
+          const step = childText(el, 'root > root-step');
+          if (step) {
+            const pc = (STEP_PC[step] + (+childText(el, 'root > root-alter') || 0) + 12) % 12;
+            info.harmonies.push({ at: pos, name: ROOT_NAMES[pc] + KIND_SUFFIX(childText(el, 'kind')) });
+          }
+        } else if (tag === 'barline' && pi === 0) {
+          const rep = el.querySelector('repeat');
+          if (rep && rep.getAttribute('direction') === 'forward') info.repeatStart = true;
+          if (rep && rep.getAttribute('direction') === 'backward') { info.repeatEnd = true; info.times = +rep.getAttribute('times') || 2; }
+          const end = el.querySelector('ending');
+          if (end && end.getAttribute('type') === 'start') curEnding = info.endings = (end.getAttribute('number') || '').split(/[,\s]+/).map(Number).filter(Boolean);
+          else if (end) { info.endings = curEnding || []; curEnding = null; }
+        } else if (tag === 'print' && pi === 0) {
+          if (el.getAttribute('new-system') === 'yes' || el.getAttribute('new-page') === 'yes') info.newSystem = true;
+        } else if (tag === 'note') {
+          if (el.querySelector('grace') || el.querySelector('cue')) continue;
+          const dur = (+childText(el, 'duration') || 0) / div, isChord = !!el.querySelector('chord');
+          const start = isChord ? lastStart : pos;
+          const staff = +childText(el, 'staff') || 1, voice = childText(el, 'voice') || '1';
+          let midi = null;
+          const pitch = el.querySelector('pitch');
+          if (pitch) midi = (+childText(pitch, 'octave') + 1) * 12 + STEP_PC[childText(pitch, 'step')] + Math.round(+childText(pitch, 'alter') || 0) + transpose;
+          const ties = [...el.querySelectorAll(':scope > tie')].map(t => t.getAttribute('type'));
+          const lyrics = {};
+          for (const ly of el.querySelectorAll(':scope > lyric')) {
+            const t = [...ly.querySelectorAll('text')].map(x => x.textContent).join('').trim();
+            if (t) lyrics[+ly.getAttribute('number') || 1] = { text: t, syl: childText(ly, 'syllabic') || 'single' };
+          }
+          if (dur > 0 || isChord) notes.push({ part: pi, staff, voice, measure: mi, start, dur, midi, chord: isChord,
+            tieStop: ties.includes('stop'), tieStart: ties.includes('start'), lyrics });
+          if (!isChord) { lastStart = pos; pos += dur; }
+        }
+        maxPos = Math.max(maxPos, pos);
+      }
+      info.nominal = nominal;
+      if (pi === 0) info.len = maxPos;
+    });
+  });
+  if (!notes.some(n => n.midi != null)) throw new Error('No notes found in that file.');
+
+  // Which line is the melody? A part with words (a vocal line) wins; otherwise the top staff of the first part.
+  // The left hand is the lower staff of a two-staff (piano) part.
+  const key = n => `${n.part}/${n.staff}`;
+  const lines = {};
+  for (const n of notes) (lines[key(n)] ||= []).push(n);
+  const keys = Object.keys(lines);
+  const hasWords = k => lines[k].some(n => Object.keys(n.lyrics).length);
+  const rightKey = keys.find(hasWords) || keys.find(k => k.endsWith('/1')) || keys[0];
+  const piano = parts.findIndex((p, pi) => keys.includes(`${pi}/2`));
+  const leftKey = piano >= 0 && `${piano}/2` !== rightKey ? `${piano}/2` : null;
+
+  // Play order of the measures, with simple repeats and 1st/2nd endings written out.
+  const order = []; // [measure index, pass number]
+  let i = 0, repStart = 0, pass = 1, guard = 0, wasEnding = false;
+  while (i < measures.length && guard++ < 5000) {
+    const m = measures[i];
+    if (!m.endings.length && wasEnding) { pass = 1; wasEnding = false; }
+    if (m.repeatStart && pass === 1) repStart = i;
+    if (m.endings.length) { wasEnding = true; if (!m.endings.includes(pass)) { i++; continue; } }
+    order.push([i, pass]);
+    if (m.repeatEnd && pass < m.times) { pass++; i = repStart; wasEnding = false; continue; }
+    if (m.repeatEnd) { pass = 1; repStart = i + 1; wasEnding = false; }
+    i++;
+  }
+
+  // Build one hand's track: one note at a time (top note of a chord for the right hand, bottom note for the left),
+  // the first voice on the staff, ties joined, gaps filled with rests.
+  function track(k, right) {
+    if (!k) return { notes: [], words: [], wordCount: 0 };
+    const byMeasure = {};
+    const voice = (() => { const c = {}; lines[k].forEach(n => c[n.voice] = (c[n.voice] || 0) + 1);
+      return Object.keys(c).sort((a, b) => (+a) - (+b))[0]; })();
+    for (const n of lines[k]) if (n.voice === voice) (byMeasure[n.measure] ||= []).push(n);
+    const out = [], words = []; let wordCount = 0;
+    let t = 0; // position in quarters from the start of the song
+    order.forEach(([mi, ps], oi) => {
+      const meas = measures[mi];
+      let barLen = meas.len || meas.nominal;
+      // a pickup bar is padded at the front so the bars line up with the beat
+      const lead = oi === 0 && barLen < meas.nominal ? meas.nominal - barLen : 0;
+      const groups = {};
+      for (const n of byMeasure[mi] || []) (groups[n.start] ||= []).push(n);
+      const starts = Object.keys(groups).map(Number).sort((a, b) => a - b);
+      let cur = t;
+      if (meas.newSystem && words.length && words[words.length - 1] !== '/') words.push('/');
+      for (const s of starts) {
+        const g = groups[s], pitched = g.filter(n => n.midi != null);
+        const n = pitched.length ? pitched.reduce((a, b) => (right ? b.midi > a.midi : b.midi < a.midi) ? b : a) : g[0];
+        const at = t + lead + s, dur = Math.max(...g.map(x => x.dur));
+        if (at > cur + 1e-6) out.push([null, at - cur]);
+        else if (at < cur - 1e-6) { const last = out[out.length - 1]; if (last) last[1] = Math.max(0.0625, last[1] - (cur - at)); }
+        const prev = out[out.length - 1];
+        if (n.midi != null && n.tieStop && prev && prev[0] === n.midi && Math.abs(at - cur) < 1e-6) prev[1] += dur;
+        else {
+          out.push([n.midi, dur]);
+          if (right && n.midi != null) {
+            const ly = n.lyrics[ps] || n.lyrics[1] || Object.values(n.lyrics)[0];
+            // spaces and hyphens inside one syllable are kept as look-alikes so the syllable stays on one note
+            const txt = ly && ly.text.replace(/[\s-]+$/, '').replace(/\s+/g, '‿').replace(/-/g, '‑').replace(/^_+$/, '‿').replace(/^\/$/, '⁄');
+            if (ly) { words.push(ly.syl === 'begin' || ly.syl === 'middle' ? txt + '-' : txt || '‿'); wordCount++; }
+            else words.push('_');
+          }
+        }
+        cur = at + dur;
+      }
+      const end = t + lead + barLen;
+      if (end > cur + 1e-6) out.push([null, end - cur]);
+      t = end;
+    });
+    // tidy: merge rests, keep lengths in range, fit the notes on the keyboard
+    const tidy = [];
+    for (let [m, d] of out) {
+      d = Math.round(d * 10000) / 10000; if (d <= 0) continue;
+      if (m != null) { while (m < 36) m += 12; while (m > 96) m -= 12; }
+      const last = tidy[tidy.length - 1];
+      if (m == null && last && last[0] == null) { last[1] += d; continue; }
+      tidy.push([m, d]);
+    }
+    const capped = [];
+    for (const [m, d] of tidy) { let rest = d; capped.push([m, Math.min(16, rest)]); rest -= 16; while (rest > 1e-6) { capped.push([null, Math.min(16, rest)]); rest -= 16; } }
+    while (capped.length && capped[capped.length - 1][0] == null) capped.pop();
+    return { notes: capped, words, wordCount };
+  }
+  const R = track(rightKey, true), L = track(leftKey, false);
+  // the right hand's leading rest (from a pickup) is kept; trailing "_" holds are dropped from the words
+  while (R.words.length && (R.words[R.words.length - 1] === '_' || R.words[R.words.length - 1] === '/')) R.words.pop();
+
+  // meter in quarter-note beats: 4/4 and 2/2 → 4, 3/4 and 6/8 → 3, 2/4 → 2
+  const q = timeSig ? timeSig.beats * 4 / timeSig.type : 4;
+  const meter = q === 2 ? 2 : (q === 3 || q === 1.5 || q === 6) ? 3 : 4;
+  // chords from the sheet music's chord symbols, one per bar of the written-out song
+  let barsOut = [], beat = 0;
+  order.forEach(([mi], oi) => {
+    const meas = measures[mi], len = meas.len || meas.nominal, lead = oi === 0 && len < meas.nominal ? meas.nominal - len : 0;
+    meas.harmonies.forEach(h => { const b = Math.floor((beat + lead + h.at) / meter + 1e-6); if (!barsOut[b]) barsOut[b] = h.name; });
+    beat += lead + len;
+  });
+  // carry a chord forward into bars that have none
+  let lastCh = null; barsOut = Array.from({ length: Math.ceil(beat / meter - 1e-6) }, (_, b) => (lastCh = barsOut[b] || lastCh) || 'auto');
+  const chordCount = measures.reduce((a, m) => a + m.harmonies.length, 0);
+  return { title: title.slice(0, 80), meter, bpm: Math.round(Math.min(200, Math.max(40, tempo || 100))),
+    right: R.notes, left: L.notes, lyrics: R.wordCount ? R.words.join(' ').replace(/ \/ /g, '\n') : '',
+    wordCount: R.wordCount, bars: chordCount ? barsOut.map(b => ALL_CHORDS.includes(b) ? b : 'auto') : [], chordCount, jumps,
+    repeats: order.length > measures.length };
+}
+
+async function importSheetFile(file) {
+  const msg = $('edFileMsg'); msg.classList.remove('err');
+  msg.textContent = `Reading ${file.name}…`;
+  try {
+    const buf = await file.arrayBuffer();
+    const head = new Uint8Array(buf, 0, 2);
+    const text = head[0] === 0x50 && head[1] === 0x4b ? await unzipMxl(buf) : new TextDecoder().decode(buf);
+    const s = parseMusicXML(text, file.name);
+    ed.tracks = { R: s.right, L: s.left }; ed.bars = s.bars; ed.hand = 'R'; ed.sel = s.right.length - 1;
+    document.querySelectorAll('#edHands button').forEach(b => b.setAttribute('aria-pressed', b.dataset.hand === 'R'));
+    if (!$('edTitle').value.trim()) $('edTitle').value = s.title;
+    $('edMeter').value = s.meter; $('edBpm').value = s.bpm; $('edLyrics').value = s.lyrics;
+    renderEditor(); edLyricsCount();
+    const rn = s.right.filter(n => n[0] != null).length, ln = s.left.filter(n => n[0] != null).length;
+    msg.textContent = `Loaded “${s.title}”: ${rn} right-hand notes, ` +
+      (ln ? `${ln} left-hand notes` : 'no left-hand part (Piano Pal will make one)') +
+      (s.wordCount ? `, words for ${s.wordCount} notes` : '') + (s.chordCount ? ', chords from the sheet music' : '') +
+      (s.repeats ? '. Repeats are written out' : '') + '. Press ▶ Hear it to check it, then Save song.' +
+      (s.jumps ? ' This song has a D.S., D.C. or Coda, which isn’t followed: add those bars by hand if you want them.' : '');
+  } catch (err) {
+    msg.classList.add('err'); msg.textContent = err.message || 'That file couldn’t be read.';
+  }
+}
+$('edFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importSheetFile(f); };
+$('edFileBtn').onclick = () => $('edFile').click();
 
 // ---------- Install as an app (home screen, works offline) ----------
 const isStandalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
