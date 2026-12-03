@@ -14,7 +14,7 @@ Piano Pal listens through the microphone and can be tuned to match any piano, ev
 - **Karaoke-style lyrics** and a song progress bar.
 - **A backing band** with a fullness slider.
 - **Themes:** Christmas (with a tree, lights and snow) and Classic.
-- **Add your own songs** from sheet music: tap in the notes, or import a MusicXML file. Imported songs stay on your device.
+- **Add your own songs** from sheet music: tap in the notes, import a MusicXML file, or have Claude read a PDF or photo (with your own API key). Your songs stay on your device.
 - **Works offline** once it's installed on a device.
 
 ## Install it

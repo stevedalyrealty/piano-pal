@@ -182,6 +182,9 @@ details summary { cursor: pointer; font-weight: 700; }
 .ed-msg { font-size: 13px; color: var(--muted); min-height: 1.2em; }
 .ed-import { display: grid; gap: 6px; padding: 10px 12px; border: 1px dashed var(--border); border-radius: 12px; margin: 4px 0 6px; }
 .ed-import button { justify-self: start; }
+.ed-import summary { cursor: pointer; font-size: 14px; font-weight: 700; }
+.ed-steps { margin: 6px 0; padding-left: 20px; font-size: 13px; color: var(--muted); }
+.ed-steps li { margin: 2px 0; }
 .ed-msg.err { color: #d64545; }
 .ed-foot { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px; }
 button.danger { color: #d64545; }
@@ -324,10 +327,34 @@ button.danger { color: #d64545; }
   <h2 id="edHeading">Add a song</h2>
   <p>Copy a song from your sheet music: pick a note length, then tap the keys (or play your piano with listening on). To fix a note, tap it below, then tap a new length or Delete.</p>
   <div class="ed-import">
-    <button id="edFileBtn" type="button">📄 Import a sheet music file</button>
-    <input id="edFile" type="file" accept=".musicxml,.mxl,.xml,application/vnd.recordare.musicxml+xml,application/vnd.recordare.musicxml" hidden>
-    <div class="ed-msg">Have the song as a MusicXML file (<code>.musicxml</code>, <code>.mxl</code> or <code>.xml</code>)? MuseScore and most notation apps can save one, and some sheet music stores sell it. Piano Pal fills in the notes, left hand, words and chords for you. The file stays on this device.</div>
-    <div class="ed-msg" id="edFileMsg" role="status"></div>
+    <button id="edFileBtn" type="button">📄 Import sheet music</button>
+    <input id="edFile" type="file" multiple accept=".musicxml,.mxl,.xml,application/vnd.recordare.musicxml+xml,application/vnd.recordare.musicxml,.pdf,application/pdf,image/*" hidden>
+    <div class="ed-msg">Pick a <b>MusicXML</b> file (<code>.musicxml</code>, <code>.mxl</code>, <code>.xml</code>), a <b>PDF</b>, or <b>photos</b> of the pages (choose all of a song’s pages at once). Piano Pal fills in the notes, left hand, words and chords for you to check.</div>
+    <div class="ed-msg" id="edFileMsg" role="status" aria-live="polite"></div>
+    <details id="edAiBox">
+      <summary>PDFs and photos: set up Claude</summary>
+      <div class="ed-msg">MusicXML files are read right here on your device. PDFs and photos are read by <b>Claude</b>, using your own Claude API key. The pages go straight from this device to Anthropic, and each song costs a little on your Anthropic account (usually well under a dollar). Reading from pictures can miss or misread notes, so always check with ▶ Hear it.</div>
+      <ol class="ed-steps">
+        <li>Go to <a href="https://console.anthropic.com" target="_blank" rel="noopener">console.anthropic.com</a>, sign up, and add some credit under Billing.</li>
+        <li>Open <b>API keys</b>, create a key, and copy it.</li>
+        <li>Paste it here. It is saved only on this device, never on GitHub. Each device needs it once.</li>
+      </ol>
+      <div class="row" style="margin:6px 0 0;gap:6px;flex-wrap:wrap">
+        <input id="edApiKey" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-…" aria-label="Claude API key" style="flex:1;min-width:180px;border:1px solid var(--border);background:var(--panel);border-radius:10px;padding:8px 10px">
+        <button id="edKeySave" type="button">Save key</button>
+        <button id="edKeyForget" type="button" hidden>Remove key</button>
+      </div>
+      <div class="ed-msg" id="edKeyState"></div>
+    </details>
+    <details>
+      <summary>Free option: convert it yourself with Audiveris</summary>
+      <div class="ed-msg">Audiveris is a free, open-source program for Windows, Mac and Linux that reads PDFs and photos of sheet music. Nothing leaves your computer, and there's no charge.</div>
+      <ol class="ed-steps">
+        <li>Download the installer for your computer from <a href="https://github.com/Audiveris/audiveris/releases" target="_blank" rel="noopener">Audiveris’s releases page</a> (under “Assets”), then open your PDF or photo in it.</li>
+        <li>Fix any notes it misread, then use <b>Book → Export book</b> to save a <code>.mxl</code> (MusicXML) file.</li>
+        <li>Tap <b>📄 Import sheet music</b> here and pick that file.</li>
+      </ol>
+    </details>
   </div>
   <div class="ed-grid">
     <label>Song name<input id="edTitle" placeholder="e.g. Up on the House Top" autocomplete="off"></label>
@@ -2218,11 +2245,7 @@ async function importSheetFile(file) {
     const head = new Uint8Array(buf, 0, 2);
     const text = head[0] === 0x50 && head[1] === 0x4b ? await unzipMxl(buf) : new TextDecoder().decode(buf);
     const s = parseMusicXML(text, file.name);
-    ed.tracks = { R: s.right, L: s.left }; ed.bars = s.bars; ed.hand = 'R'; ed.sel = s.right.length - 1;
-    document.querySelectorAll('#edHands button').forEach(b => b.setAttribute('aria-pressed', b.dataset.hand === 'R'));
-    if (!$('edTitle').value.trim()) $('edTitle').value = s.title;
-    $('edMeter').value = s.meter; $('edBpm').value = s.bpm; $('edLyrics').value = s.lyrics;
-    renderEditor(); edLyricsCount();
+    fillEditorFromImport(s);
     const rn = s.right.filter(n => n[0] != null).length, ln = s.left.filter(n => n[0] != null).length;
     msg.textContent = `Loaded “${s.title}”: ${rn} right-hand notes, ` +
       (ln ? `${ln} left-hand notes` : 'no left-hand part (Piano Pal will make one)') +
@@ -2233,8 +2256,191 @@ async function importSheetFile(file) {
     msg.classList.add('err'); msg.textContent = err.message || 'That file couldn’t be read.';
   }
 }
-$('edFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importSheetFile(f); };
-$('edFileBtn').onclick = () => $('edFile').click();
+// One button for every kind of sheet music: MusicXML is read here on the device; PDFs and photos go to Claude.
+$('edFile').onchange = e => {
+  const files = [...e.target.files]; e.target.value = '';
+  if (!files.length) return;
+  const xml = files.find(f => /\.(musicxml|mxl|xml)$/i.test(f.name));
+  if (xml) importSheetFile(xml); else readSheetWithClaude(files);
+};
+$('edFileBtn').onclick = () => { if (readAbort) readAbort.abort(); else $('edFile').click(); };
+
+// ---------- Read a PDF or photo of sheet music with Claude ----------
+// Uses the family's own Anthropic API key, saved only in this browser. The pages are sent straight from
+// this device to api.anthropic.com (nowhere else), and Claude writes the song out in Piano Pal's note format.
+// No SDK here: Piano Pal is one static page with no build step, so this is a plain fetch to the Messages API.
+const CLAUDE_MODEL = 'claude-opus-5-5';
+const PRICE_IN = 4 / 1e6, PRICE_OUT = 20 / 1e6; // US$ per token for Claude Opus 5.5
+const apiKey = { get: () => { try { return localStorage.getItem('pianopal-apikey') || ''; } catch (e) { return ''; } },
+  set: v => { try { v ? localStorage.setItem('pianopal-apikey', v) : localStorage.removeItem('pianopal-apikey'); } catch (e) {} } };
+let readAbort = null;
+
+const SHEET_SCHEMA = {
+  type: 'object', additionalProperties: false,
+  required: ['title', 'beats_per_bar', 'tempo_bpm', 'right_hand', 'left_hand', 'lyrics', 'chords', 'notes_for_user'],
+  properties: {
+    title: { type: 'string' },
+    beats_per_bar: { type: 'integer', enum: [2, 3, 4] },
+    tempo_bpm: { type: 'integer' },
+    right_hand: { type: 'string' },
+    left_hand: { type: 'string' },
+    lyrics: { type: 'string' },
+    chords: { type: 'array', items: { type: 'string' } },
+    notes_for_user: { type: 'string' },
+  },
+};
+const SHEET_PROMPT = `You are transcribing sheet music that the user owns into a simple note format for Piano Pal, a piano practice app for their family. Read every page and write out the whole song.
+
+Note format (used for right_hand and left_hand): notes separated by spaces, each "Name:beats". Name is a letter A-G, then an optional # or b, then the octave number, where middle C is C4 (so the A above middle C is A4). beats is the length in quarter-note beats: whole 4, dotted half 3, half 2, dotted quarter 1.5, quarter 1, eighth 0.5, sixteenth 0.25, triplet eighth 0.3333. A rest is "R:beats". Example: "E4:1 D4:0.5 C4:0.5 R:1 G4:2".
+- Apply the key signature and accidentals yourself: write the pitch that sounds (in F major every B is Bb unless marked natural).
+- right_hand: the melody, one note at a time. If there is a vocal line, use that; otherwise use the top note of the right-hand piano part. Join tied notes into one longer note. Skip grace notes.
+- left_hand: one note at a time from the bass (lowest) line of the left-hand piano part, joining ties. Keep notes between C2 and C5. Use "" if there is no left-hand part.
+- Use the time signature in quarter-note beats: 4/4 and 2/2 give beats_per_bar 4, 3/4 and 6/8 give 3, 2/4 gives 2. Every bar of each hand must add up to exactly that many beats (fill gaps with rests). If the song starts with a pickup (anacrusis), put a rest before it so the first bar is full.
+- Write out repeats, 1st/2nd endings, D.S., D.C. and Coda jumps in the order they are played, so the notes run from start to finish. Both hands must cover the same number of bars.
+- lyrics: the words of the first right_hand line, one syllable per right_hand note (rests get nothing). Split words into syllables with a hyphen at the end of each non-final syllable ("Ru- dolph" is written "Ru-dolph"). Write "_" for a note that has no new syllable (a held or melisma note, or an instrumental note). Put " / " at the end of each sung phrase. On a repeat, use the next verse's words. Use "" if there are no words.
+- chords: one chord name per bar, in played order, from the chord symbols above the music; if there are none, work out each bar's chord from the harmony. Write a root (C, C#, Db, D, Eb, E, F, F#, Gb, G, Ab, A, Bb, B) followed by nothing for major, "m" for minor, or "7" for a dominant seventh, like "C", "Am", "G7". Use the closest of those for other chords (Cmaj7 -> C, Dm7 -> Dm, Bdim -> Bm). If a bar is unclear, repeat the previous chord.
+- tempo_bpm: quarter notes per minute from the tempo marking, or a sensible tempo for the style if none is given.
+- title: the song title printed on the music.
+- notes_for_user: one or two short plain sentences about anything you could not read clearly or had to guess, or "" if none.`;
+
+function normalizeChord(c) {
+  const m = /^\s*([A-G])([#b♯♭]?)(.*)$/.exec(c || ''); if (!m) return 'auto';
+  const root = m[1] + m[2].replace('♯', '#').replace('♭', 'b'), rest = m[3].split('/')[0];
+  const pc = ROOT_PC[root]; if (pc == null) return 'auto';
+  const minor = /^(m(?!aj)|min|-|dim|°|ø)/i.test(rest), dom = !minor && /^(7|9|11|13|dom)/.test(rest);
+  return ROOT_NAMES[pc] + (minor ? 'm' : dom ? '7' : '');
+}
+// Notes Claude wrote outside the keyboard range are moved by octaves instead of failing the whole song.
+function parseNoteTextLoose(str) {
+  const fixed = (str || '').trim().split(/[\s,]+/).filter(Boolean).map(tok => {
+    const [n, d] = tok.split(':'), m = /^([A-Ga-g])(#|b)?(-?\d)$/.exec(n);
+    if (!m) return tok;
+    let oct = +m[3]; const midi = () => noteToMidi(m[1].toUpperCase() + (m[2] || '') + oct);
+    while (oct < 9 && midi() < 36) oct++; while (oct > 0 && midi() > 96) oct--;
+    return `${m[1].toUpperCase()}${m[2] || ''}${oct}:${d}`;
+  }).join(' ');
+  return fixed ? parseNoteText(fixed) : [];
+}
+
+// A photo becomes a JPEG at most 2400 pixels on its long side (enough to read the notes, small enough to send).
+async function imageToJpegBase64(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => bad(new Error(`${file.name} isn’t a picture this browser can open. Try a JPG or PNG.`)); i.src = url; });
+    const scale = Math.min(1, 2400 / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * scale); c.height = Math.round(img.naturalHeight * scale);
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', 0.88).split(',')[1];
+  } finally { URL.revokeObjectURL(url); }
+}
+const fileToBase64 = file => new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = () => bad(new Error(`Couldn’t read ${file.name}.`)); r.readAsDataURL(file); });
+
+async function readSheetWithClaude(files) {
+  const msg = $('edFileMsg'), key = apiKey.get();
+  msg.classList.remove('err');
+  if (!key) {
+    $('edAiBox').open = true; $('edApiKey').focus();
+    msg.classList.add('err'); msg.textContent = 'To read PDFs and photos, first add your Claude API key below.';
+    return;
+  }
+  const content = [];
+  try {
+    for (const f of files) {
+      if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) {
+        if (f.size > 30e6) throw new Error(`${f.name} is too big (over 30 MB). Try fewer pages.`);
+        content.push({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: await fileToBase64(f) } });
+      } else content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: await imageToJpegBase64(f) } });
+    }
+  } catch (err) { msg.classList.add('err'); msg.textContent = err.message; return; }
+  content.push({ type: 'text', text: `${SHEET_PROMPT}\n\n${files.length > 1 ? `These ${files.length} files are the pages of one song, in order.` : 'Here is the sheet music.'}` });
+
+  readAbort = new AbortController();
+  const btn = $('edFileBtn'); btn.textContent = '■ Stop reading';
+  const started = Date.now();
+  const tick = setInterval(() => { msg.textContent = `Claude is reading the music… ${Math.round((Date.now() - started) / 1000)} s. A full song usually takes one to three minutes.`; }, 1000);
+  msg.textContent = 'Sending the music to Claude…';
+  try {
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST', signal: readAbort.signal,
+      headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2026-10-21',
+        'anthropic-beta': 'server-side-fallback-2026-07-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+      body: JSON.stringify({
+        model: CLAUDE_MODEL, max_tokens: 64000, stream: true,
+        thinking: { type: 'adaptive' }, output_config: { effort: 'high', format: { type: 'json_schema', schema: SHEET_SCHEMA } },
+        fallbacks: 'default',
+        messages: [{ role: 'user', content }],
+      }),
+    });
+    if (!res.ok) {
+      let detail = ''; try { detail = (await res.json()).error.message; } catch (e) {}
+      throw new Error(res.status === 401 ? 'Claude didn’t accept that API key. Check it below, or make a new one.'
+        : res.status === 429 ? 'Claude is busy or your account hit its limit. Wait a minute and try again.'
+        : res.status === 413 ? 'Those files are too big to send at once. Try fewer pages or smaller photos.'
+        : `Claude couldn’t read it (${res.status}). ${detail}`);
+    }
+    // Read the streamed reply: the JSON answer arrives in text pieces.
+    const reader = res.body.getReader(), dec = new TextDecoder();
+    let buf = '', text = '', stop = '', usage = { input_tokens: 0, output_tokens: 0 }, streamErr = '';
+    for (;;) {
+      const { value, done } = await reader.read(); if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let cut;
+      while ((cut = buf.indexOf('\n\n')) >= 0) {
+        const block = buf.slice(0, cut); buf = buf.slice(cut + 2);
+        const data = block.split('\n').filter(l => l.startsWith('data:')).map(l => l.slice(5).trim()).join('');
+        if (!data) continue;
+        let ev; try { ev = JSON.parse(data); } catch (e) { continue; }
+        if (ev.type === 'message_start' && ev.message.usage) usage.input_tokens += ev.message.usage.input_tokens || 0;
+        else if (ev.type === 'content_block_delta' && ev.delta.type === 'text_delta') text += ev.delta.text;
+        else if (ev.type === 'message_delta') { stop = ev.delta.stop_reason || stop; if (ev.usage) usage.output_tokens = ev.usage.output_tokens || usage.output_tokens; }
+        else if (ev.type === 'error') streamErr = ev.error && ev.error.message || 'Claude stopped with an error.';
+      }
+    }
+    if (streamErr) throw new Error(streamErr);
+    if (stop === 'refusal') throw new Error('Claude declined to read this file.');
+    if (stop === 'max_tokens') throw new Error('That song was too long to write out in one go. Try importing it a few pages at a time.');
+    let s; try { s = JSON.parse(text); } catch (e) { throw new Error('Claude’s answer came back incomplete. Please try again.'); }
+    let right, left;
+    try { right = parseNoteTextLoose(s.right_hand); left = parseNoteTextLoose(s.left_hand); }
+    catch (e) { throw new Error(`Claude wrote a note Piano Pal can’t use (${e.message}) Please try again.`); }
+    if (!right.some(n => n[0] != null)) throw new Error('Claude couldn’t find a melody in that file. Is it sheet music?');
+    const meter = [2, 3, 4].includes(s.beats_per_bar) ? s.beats_per_bar : 4;
+    fillEditorFromImport({ title: s.title, meter, bpm: s.tempo_bpm, right, left,
+      lyrics: (s.lyrics || '').replace(/\s*\/\s*/g, '\n').trim(), bars: (s.chords || []).map(normalizeChord) });
+    const cost = usage.input_tokens * PRICE_IN + usage.output_tokens * PRICE_OUT;
+    const rn = right.filter(n => n[0] != null).length, ln = left.filter(n => n[0] != null).length;
+    msg.textContent = `Claude read “${s.title || 'the song'}”: ${rn} right-hand notes` + (ln ? `, ${ln} left-hand notes` : '') +
+      (s.lyrics ? ', words' : '') + ', chords. ' + (s.notes_for_user ? `Claude says: ${s.notes_for_user} ` : '') +
+      'Press ▶ Hear it and compare with your music before you save: reading from a picture can miss notes.' +
+      ` (This cost about ${cost < 0.01 ? 'less than 1¢' : cost < 1 ? Math.ceil(cost * 100) + '¢' : '$' + cost.toFixed(2)}.)`;
+  } catch (err) {
+    msg.classList.add('err');
+    msg.textContent = err.name === 'AbortError' ? 'Stopped.' : err instanceof TypeError ? 'Couldn’t reach Claude. Check your internet connection and try again.' : err.message;
+  } finally {
+    clearInterval(tick); readAbort = null; btn.textContent = '📄 Import sheet music';
+  }
+}
+
+function fillEditorFromImport(s) {
+  ed.tracks = { R: s.right, L: s.left || [] }; ed.bars = s.bars || []; ed.hand = 'R'; ed.sel = s.right.length - 1;
+  document.querySelectorAll('#edHands button').forEach(b => b.setAttribute('aria-pressed', b.dataset.hand === 'R'));
+  if (!$('edTitle').value.trim() && s.title) $('edTitle').value = s.title.slice(0, 80);
+  $('edMeter').value = s.meter; $('edBpm').value = Math.round(Math.min(200, Math.max(40, +s.bpm || 100))); $('edLyrics').value = s.lyrics || '';
+  renderEditor(); edLyricsCount();
+}
+
+function showKeyState() {
+  const has = !!apiKey.get();
+  $('edKeyState').textContent = has ? 'A key is saved on this device.' : 'No key saved yet.';
+  $('edKeyForget').hidden = !has;
+}
+$('edKeySave').onclick = () => {
+  const v = $('edApiKey').value.trim();
+  if (!/^sk-ant-/.test(v)) { $('edKeyState').textContent = 'That doesn’t look like a Claude API key. It starts with sk-ant-.'; return; }
+  apiKey.set(v); $('edApiKey').value = ''; showKeyState();
+};
+$('edKeyForget').onclick = () => { apiKey.set(''); showKeyState(); };
+showKeyState();
 
 // ---------- Install as an app (home screen, works offline) ----------
 const isStandalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;

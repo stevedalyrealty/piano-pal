@@ -22,16 +22,19 @@ The first time someone taps **Turn on listening**, the device asks for permissio
 
 ## Adding songs from sheet music you own
 
-1. Get the song as a **MusicXML** file (`.musicxml`, `.mxl` or `.xml`):
-   - **From a store:** some sheet music stores offer a MusicXML download along with the PDF. Check the song's page before buying.
-   - **From a PDF you bought:** MuseScore (free) can turn a PDF into an editable score (on musescore.com, use the PDF import). Check it against the PDF for mistakes, then **File → Export → MusicXML**.
-   - **MuseScore (free):** open or write the song, then **File → Export → MusicXML**.
-   - Finale, Sibelius, Dorico and most other notation apps can also export MusicXML.
-2. In Piano Pal, tap **＋ Add a song**, then **📄 Import a sheet music file**, and pick the file.
-3. Piano Pal fills in the melody, the left hand, the words and the chords. Press **▶ Hear it** to check it, fix anything that's off, then **Save song**.
+In Piano Pal, tap **＋ Add a song**, then **📄 Import sheet music**, and pick one of these:
 
-The file is read on your device and never uploaded, and the song is saved only on that device, not on GitHub.
-Repeats and 1st/2nd endings are written out automatically. D.S., D.C. and Coda jumps aren't followed, so add those bars by hand if you want them.
+- **A MusicXML file** (`.musicxml`, `.mxl` or `.xml`). It's read right on your device, for free. MuseScore and most notation apps can save one (**File → Export → MusicXML**), and some sheet music stores sell it along with the PDF.
+- **A PDF, or photos of the pages** (pick all of a song's pages at once). These are read by Claude using your own Claude API key:
+  1. Go to https://console.anthropic.com, sign up, and add some credit under Billing.
+  2. Open **API keys**, create a key, and copy it.
+  3. In Add a song, open **PDFs and photos: set up Claude**, paste the key and tap **Save key**. It's saved only on that device, never on GitHub.
+
+  Each song costs a little on your Anthropic account (usually well under a dollar; Piano Pal shows the cost after each one). The pages go straight from your device to Anthropic.
+- **Free alternative for PDFs and photos:** Audiveris (https://github.com/Audiveris/audiveris/releases, for Windows, Mac and Linux) reads sheet music on your own computer. Open the PDF or photo, fix any misread notes, then **Book → Export book** to get a `.mxl` file and import that.
+
+Piano Pal fills in the melody, the left hand, the words and the chords. Press **▶ Hear it** to check it against your music, fix anything that's off, then **Save song**. The song is saved only on that device.
+For MusicXML files, repeats and 1st/2nd endings are written out automatically, but D.S., D.C. and Coda jumps aren't followed. Claude writes out all the jumps.
 
 ## Good to know
 
