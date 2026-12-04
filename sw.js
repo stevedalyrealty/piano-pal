@@ -1,6 +1,6 @@
 // Piano Pal offline support. The app is one page plus a few files, so they are all kept on the device.
 // Change VERSION whenever the app changes, so devices pick up the new copy.
-const VERSION = 'piano-pal-v6';
+const VERSION = 'piano-pal-v7';
 const APP_FILES = [
   './',
   './index.html',
@@ -33,6 +33,17 @@ self.addEventListener('fetch', event => {
   const sameSite = url.origin === self.location.origin;
   const fonts = url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com';
   if (!sameSite && !fonts) return;
+  // The page itself: get the newest copy when online, so updates show up right away.
+  if (req.mode === 'navigate') {
+    event.respondWith(
+      caches.open(VERSION).then(cache =>
+        fetch(req)
+          .then(res => { if (res.ok) cache.put('./index.html', res.clone()); return res; })
+          .catch(async () => (await cache.match(req, { ignoreSearch: true })) || cache.match('./index.html'))
+      )
+    );
+    return;
+  }
   event.respondWith(
     caches.open(VERSION).then(async cache => {
       const saved = await cache.match(req, { ignoreSearch: sameSite });
